@@ -14,8 +14,9 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun DemoTeamControls(repository: TeamRepository) {
-    val demo = repository as? DemoTeamRepository ?: return
-    val access by demo.access.collectAsState()
+    val demo = (repository as? SessionTeamRepository)?.demo as? DemoTeamRepository
+        ?: repository as? DemoTeamRepository ?: return
+    val access by repository.access.collectAsState()
     val members by demo.members.collectAsState()
     if (access?.isDemo != true) return
     val scope = rememberCoroutineScope()

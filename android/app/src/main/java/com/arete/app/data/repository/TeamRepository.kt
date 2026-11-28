@@ -11,13 +11,13 @@ interface TeamRepository {
     suspend fun refreshAccess()
     suspend fun loadTeam(): TeamSnapshot
     suspend fun create(member: NewTeamMember): TeamMember
-    suspend fun updatePermissions(id: String, permissions: RanchPermissions, expectedVersion: Int): TeamMember
+    suspend fun updatePermissions(id: String, permissions: RanchPermissions): TeamMember
+    suspend fun revoke(id: String): TeamMember
 }
 
 class TeamUnavailableException : Exception()
 class RanchAccessDeniedException : Exception()
 class TeamValidationException(val fields: Map<TeamField, String>) : Exception()
-class TeamConflictException : Exception()
 
 class UnavailableTeamRepository : TeamRepository {
     override val access = MutableStateFlow<RanchAccess?>(null).asStateFlow()
@@ -25,7 +25,8 @@ class UnavailableTeamRepository : TeamRepository {
     override suspend fun refreshAccess() = Unit
     override suspend fun loadTeam(): TeamSnapshot = throw TeamUnavailableException()
     override suspend fun create(member: NewTeamMember): TeamMember = throw TeamUnavailableException()
-    override suspend fun updatePermissions(id: String, permissions: RanchPermissions, expectedVersion: Int): TeamMember = throw TeamUnavailableException()
+    override suspend fun updatePermissions(id: String, permissions: RanchPermissions): TeamMember = throw TeamUnavailableException()
+    override suspend fun revoke(id: String): TeamMember = throw TeamUnavailableException()
 }
 
 /** Rechecks the session on each request; these local guards never replace server authorization. */

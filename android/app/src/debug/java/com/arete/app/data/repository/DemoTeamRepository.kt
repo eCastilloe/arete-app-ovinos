@@ -46,11 +46,18 @@ class DemoTeamRepository(private val file: File, private val isDemoSession: susp
         result
     }
 
-    override suspend fun updatePermissions(id: String, permissions: RanchPermissions, expectedVersion: Int): TeamMember = mutex.withLock {
+    override suspend fun updatePermissions(id: String, permissions: RanchPermissions): TeamMember = mutex.withLock {
         val records = managerRecords()
         val old = records.find { it.id == id } ?: throw RanchAccessDeniedException()
-        if (old.version != expectedVersion) throw TeamConflictException()
-        val result = old.copy(permissions = permissions, version = old.version + 1)
+        if (!old.active) throw RanchAccessDeniedException()
+        val result = old.copy(permissions = permissions)
+        write(records.map { if (it.id == id) result else it })
+        result
+    }
+
+    override suspend fun revoke(id: String): TeamMember = mutex.withLock {
+        val records = managerRecords()
+        val result = (records.find { it.id == id } ?: throw RanchAccessDeniedException()).copy(active = false)
         write(records.map { if (it.id == id) result else it })
         result
     }
@@ -77,12 +84,17 @@ class DemoTeamRepository(private val file: File, private val isDemoSession: susp
         mutableMembers.value = records
         mutableAccess.value = if (selectedId == null) RanchAccess("demo-producer", "Productor de ejemplo",
             DemoInventoryData.RANCH_ID, "Rancho de ejemplo", RanchRole.PRODUCER, RanchPermissions(), true)
-        else records.find { it.id == selectedId }?.let { RanchAccess(it.id, it.name, it.ranchId, "Rancho de ejemplo", RanchRole.WORKER, it.permissions, true) }
+        else records.find { it.id == selectedId }?.let { RanchAccess(it.id, it.name, it.ranchId, "Rancho de ejemplo", RanchRole.WORKER, it.permissions, true, it.active) }
     }
     private fun read(): List<TeamMember> {
         if (!file.exists()) return emptyList()
         return try {
-            (gson.fromJson(file.readText(), Array<TeamMember>::class.java)?.toList() ?: throw TeamUnavailableException())
+            // Older debug fixtures predate the active flag; those accounts were active.
+            com.google.gson.JsonParser.parseString(file.readText()).asJsonArray.map { element ->
+                val record = element.asJsonObject
+                if (!record.has("active")) record.addProperty("active", true)
+                gson.fromJson(record, TeamMember::class.java)
+            }
                 .filter { it.ranchId == DemoInventoryData.RANCH_ID }
         } catch (_: Exception) {
             mutableAccess.value = null
@@ -100,15 +112,13 @@ class DemoTeamRepository(private val file: File, private val isDemoSession: susp
 }
 
 object TeamRepositoryFactory {
-    fun create(context: Context, tokens: TokenStorage): TeamRepository {
-        val repository = DemoTeamRepository(File(context.filesDir, "hu12-demo/team.json"), { tokens.getToken() == "demo-token" })
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            tokens.tokenFlow.collect {
-                try { repository.refreshAccess() }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* Fail closed; the UI offers retry. */ }
+    fun create(context: Context, tokens: TokenStorage, remote: TeamRepository, scope: CoroutineScope): TeamRepository {
+        val demo = DemoTeamRepository(File(context.filesDir, "hu12-demo/team.json"), { tokens.getSession()?.isDemo == true })
+        scope.launch {
+            tokens.sessionFlow.collect { session ->
+                if (session?.isDemo != true) demo.refreshAccess()
             }
         }
-        return repository
+        return SessionTeamRepository(tokens, remote, demo, scope)
     }
 }

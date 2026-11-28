@@ -15,6 +15,11 @@ import java.util.concurrent.TimeUnit
 import androidx.room.Room
 import com.arete.app.data.local.AppDatabase
 import com.arete.app.data.repository.TeamRepositoryFactory
+import com.arete.app.data.repository.RemoteTeamRepository
+import com.arete.app.data.remote.TeamApiService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
 import com.arete.app.data.repository.PermissionInventoryRepository
 import com.arete.app.data.repository.PermissionAnimalEditorRepository
 import com.arete.app.data.repository.AuthRepository
@@ -73,7 +78,11 @@ class AppContainer(context: Context) {
     val apiService = createService(authenticatedClient, ApiService::class.java)
     val authRepository = AuthRepository(authApi, tokenStorage, authenticatedApi = apiService)
     val syncRepository = SyncRepository(database.pendingOperationDao())
-    val teamRepository = TeamRepositoryFactory.create(context, tokenStorage)
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val remoteTeamRepository = RemoteTeamRepository(
+        createService(authenticatedClient, TeamApiService::class.java), tokenStorage,
+        { authRepository.validateSession().getOrThrow() }, applicationScope)
+    val teamRepository = TeamRepositoryFactory.create(context, tokenStorage, remoteTeamRepository, applicationScope)
     val inventoryRepository = PermissionInventoryRepository(InventoryRepositoryFactory.create(context, tokenStorage, apiService, authRepository), teamRepository)
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())

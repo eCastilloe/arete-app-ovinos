@@ -42,7 +42,7 @@ class TeamScreenTest {
             val state by model.state.collectAsState()
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 AreteTheme { TeamContent(state, model::add, model::edit, model::change, model::password,
-                    model::save, model::cancel, model::load, { backCalls++ }) }
+                    model::save, model::cancel, model::load, { backCalls++ }, model::revoke) }
             }
         }
         compose.waitUntil(10_000) { !model.state.value.loading }
@@ -71,7 +71,7 @@ class TeamScreenTest {
         open()
         compose.onNodeWithTag("team-add").assertHeightIsAtLeast(56.dp).performClick()
         fill()
-        compose.onNodeWithTag("team-permission-capture").performScrollTo().performClick().assertIsOn()
+        compose.onNodeWithTag("team-permission-capture").performScrollTo().assertIsOn()
         compose.onNodeWithTag("team-save").assertHeightIsAtLeast(56.dp)
         save()
         compose.onNodeWithTag("team-notice").assertIsDisplayed()
@@ -81,7 +81,7 @@ class TeamScreenTest {
         assertTrue(runBlocking { repo.loadTeam().members.single().permissions.capture })
     }
     @Test fun duplicateEmailCanBeCorrectedWithoutLosingOtherFields() {
-        runBlocking { repo.create(NewTeamMember("Previo", "worker@example.test", "demo", RanchPermissions())) }
+        runBlocking { repo.create(NewTeamMember("Previo", "worker@example.test", "test-only-123", RanchPermissions())) }
         open()
         compose.onNodeWithTag("team-add").performClick()
         fill(" WORKER@EXAMPLE.TEST ")
@@ -94,7 +94,7 @@ class TeamScreenTest {
         assertEquals(2, model.state.value.snapshot?.members?.size)
     }
     @Test fun editPersistsRevocationWithoutPasswordOrIdentityChanges() {
-        val member = runBlocking { repo.create(NewTeamMember("Ana prueba", "ana@example.test", "demo", RanchPermissions(true, true, true, true))) }
+        val member = runBlocking { repo.create(NewTeamMember("Ana prueba", "ana@example.test", "test-only-123", RanchPermissions(true, true, true))) }
         open()
         compose.onNodeWithTag("team-edit-${member.id}").performScrollTo().performClick()
         compose.onNodeWithTag("team-field-PASSWORD").assertDoesNotExist()
@@ -103,7 +103,31 @@ class TeamScreenTest {
         save()
         val stored = runBlocking { DemoTeamRepository(file, { true }).loadTeam().members.single() }
         assertEquals(member.id, stored.id)
-        assertEquals(RanchPermissions(true, false, false, true), stored.permissions)
+        assertEquals(RanchPermissions(false, false, true), stored.permissions)
+    }
+    @Test fun revokeRequiresConfirmationAndKeepsHistory() {
+        val member = runBlocking { repo.create(NewTeamMember("Prueba revocable", "revoke@example.test", "test-only-123", RanchPermissions())) }
+        open()
+        compose.onNodeWithTag("team-revoke-" + member.id).performScrollTo().performClick()
+        compose.onNodeWithText("Cancelar").performClick()
+        assertTrue(runBlocking { repo.loadTeam().members.single().active })
+        compose.onNodeWithTag("team-revoke-" + member.id).performScrollTo().performClick()
+        compose.onNodeWithTag("team-confirm-revoke").performClick()
+        compose.waitUntil(10_000) { !model.state.value.saving }
+        compose.onNodeWithText("Acceso revocado", substring = false).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("team-edit-" + member.id).assertDoesNotExist()
+        assertFalse(runBlocking { repo.loadTeam().members.single().active })
+    }
+    @Test fun readingIsImplicitAndShortPasswordIsRejected() {
+        open()
+        compose.onNodeWithTag("team-add").performClick()
+        fill()
+        compose.onNodeWithTag("team-permission-read").assertDoesNotExist()
+        input(TeamField.PASSWORD, "short")
+        compose.onNodeWithTag("team-field-PASSWORD").performImeAction()
+        save()
+        assertTrue(TeamField.PASSWORD in model.state.value.fields)
+        assertTrue(runBlocking { repo.loadTeam().members.isEmpty() })
     }
     @Test fun temporarySaveFailurePreservesFormAndCanRetry() {
         var fail = true
@@ -133,15 +157,29 @@ class TeamScreenTest {
     }
     @Test fun workerCannotOpenTeamEvenThroughDirectNavigation() {
         runBlocking {
-            val member = repo.create(NewTeamMember("Worker", "worker@example.test", "demo", RanchPermissions()))
+            val member = repo.create(NewTeamMember("Worker", "worker@example.test", "test-only-123", RanchPermissions()))
             repo.selectDemoUser(member.id)
         }
         open()
         compose.onNodeWithTag("team-add").assertDoesNotExist()
         compose.onNodeWithTag("team-error").assertTextContains("Solo el productor", substring = true)
     }
+    @Test fun savedDraftCannotCrossUserSessions() {
+        val saved = SavedStateHandle()
+        open(saved = saved)
+        compose.onNodeWithTag("team-add").performClick(); fill()
+        val otherUser = object : TeamRepository by repo {
+            override suspend fun currentAccess() = repo.currentAccess().copy(userId = "another-producer")
+        }
+        lateinit var restored: TeamViewModel
+        compose.runOnUiThread { restored = TeamViewModel(otherUser, saved); store.put("restored", restored) }
+        compose.waitUntil(10_000) { !restored.state.value.loading }
+        assertNull(restored.state.value.draft)
+        assertEquals("", restored.state.value.password)
+        assertNull(saved.get<String>("teamDraft"))
+    }
     @Test fun actionButtonsFollowSessionPermissionsAndDisappearImmediately() {
-        var access by mutableStateOf(RanchAccess("worker", "Worker", "r", "Rancho", RanchRole.WORKER, RanchPermissions(true, true, false, false)))
+        var access by mutableStateOf(RanchAccess("worker", "Worker", "r", "Rancho", RanchRole.WORKER, RanchPermissions(true, false, false)))
         var weightCalls = 0
         compose.setContent { AreteTheme { Column { RanchActions(access, {}, {}, {}, { weightCalls++ }, {}) } } }
         compose.onNodeWithTag("action-team").assertDoesNotExist()
@@ -149,9 +187,11 @@ class TeamScreenTest {
         compose.onNodeWithTag("action-birth").assertIsDisplayed()
         compose.onNodeWithTag("action-weight").performClick()
         assertEquals(1, weightCalls)
-        compose.runOnIdle { access = access.copy(permissions = RanchPermissions(false, false, false, false)) }
+        compose.runOnIdle { access = access.copy(permissions = RanchPermissions(false, false, false)) }
         compose.onNodeWithTag("action-birth").assertDoesNotExist()
         compose.onNodeWithTag("action-weight").assertDoesNotExist()
+        compose.onNodeWithTag("action-inventory").assertIsDisplayed()
+        compose.runOnIdle { access = access.copy(active = false) }
         compose.onNodeWithTag("action-inventory").assertDoesNotExist()
     }
     @Test fun largeTextCanSaveAndReturnToHome() {

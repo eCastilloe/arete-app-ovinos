@@ -16,10 +16,10 @@ class TeamRepositoryTest {
         NewTeamMember("Encargado de prueba", email, "only-test-secret", permissions)
 
     @Test fun allWorkerPermissionCombinationsFollowIndependentFlags() {
-        repeat(16) { mask ->
-            val p = RanchPermissions(mask and 1 != 0, mask and 2 != 0, mask and 4 != 0, mask and 8 != 0)
+        repeat(8) { mask ->
+            val p = RanchPermissions(mask and 1 != 0, mask and 2 != 0, mask and 4 != 0)
             val access = RanchAccess("u", "Worker", "r", "Rancho", RanchRole.WORKER, p)
-            assertEquals(p.read, access.allows(RanchAction.READ))
+            assertTrue(access.allows(RanchAction.READ))
             assertEquals(p.capture, access.allows(RanchAction.CAPTURE))
             assertEquals(p.edit, access.allows(RanchAction.EDIT))
             assertEquals(p.export, access.allows(RanchAction.EXPORT))
@@ -28,12 +28,12 @@ class TeamRepositoryTest {
     }
     @Test fun onlyProducerCanManageTeam() {
         RanchRole.entries.forEach { role ->
-            val access = RanchAccess("u", "User", "r", "Rancho", role, RanchPermissions(false, false, false, false))
+            val access = RanchAccess("u", "User", "r", "Rancho", role, RanchPermissions(false, false, false))
             assertEquals(role == RanchRole.PRODUCER, access.allows(RanchAction.MANAGE_TEAM))
             if (role != RanchRole.WORKER) assertTrue(access.allows(RanchAction.CAPTURE))
         }
     }
-    @Test fun validatesRequiredInputsAndEmailWithoutInventingServerPasswordPolicy() {
+    @Test fun validatesRequiredInputsWithServerPolicy() {
         val errors = validateNewMember(NewTeamMember(" ", "bad@", " ", RanchPermissions()))
         assertEquals(setOf(TeamField.NAME, TeamField.EMAIL, TeamField.PASSWORD), errors.keys)
         assertTrue(validateNewMember(input()).isEmpty())
@@ -53,23 +53,22 @@ class TeamRepositoryTest {
         catch (e: TeamValidationException) { assertTrue(TeamField.EMAIL in e.fields) }
         assertEquals(1, repository.loadTeam().members.size)
     }
-    @Test fun editingPreservesIdentityAndUpdatesVersion() = runBlocking {
+    @Test fun editingPreservesIdentityAndPersistsPermissions() = runBlocking {
         val repository = repo()
         val member = repository.create(input())
-        val changed = repository.updatePermissions(member.id, RanchPermissions(true, true, true, false), member.version)
+        val changed = repository.updatePermissions(member.id, RanchPermissions(true, true, false))
         assertEquals(member.id, changed.id)
         assertEquals(member.name, changed.name)
         assertEquals(member.email, changed.email)
-        assertEquals(2, changed.version)
         assertEquals(changed, repo().loadTeam().members.single())
     }
-    @Test fun rejectsStaleVersionsAndUnknownIds() = runBlocking {
+    @Test fun rejectsUnknownIdsAndRevokedMembers() = runBlocking {
         val repository = repo()
         val member = repository.create(input())
-        repository.updatePermissions(member.id, RanchPermissions(), 1)
-        try { repository.updatePermissions(member.id, RanchPermissions(edit = true), 1); fail("Stale edit accepted") }
-        catch (_: TeamConflictException) { }
-        try { repository.updatePermissions("foreign", RanchPermissions(), 1); fail("Unknown member accepted") }
+        repository.revoke(member.id)
+        try { repository.updatePermissions(member.id, RanchPermissions(edit = true)); fail("Revoked edit accepted") }
+        catch (_: RanchAccessDeniedException) { }
+        try { repository.updatePermissions("foreign", RanchPermissions()); fail("Unknown member accepted") }
         catch (_: RanchAccessDeniedException) { }
     }
     @Test fun workerCannotManageTeamEvenCallingRepositoryDirectly() = runBlocking {
@@ -78,16 +77,18 @@ class TeamRepositoryTest {
         repository.selectDemoUser(member.id)
         try { repository.loadTeam(); fail("Worker read team") } catch (_: RanchAccessDeniedException) { }
         try { repository.create(input("other@example.test")); fail("Worker created account") } catch (_: RanchAccessDeniedException) { }
-        try { repository.updatePermissions(member.id, RanchPermissions(edit = true), 1); fail("Worker elevated permissions") } catch (_: RanchAccessDeniedException) { }
+        try { repository.updatePermissions(member.id, RanchPermissions(edit = true)); fail("Worker elevated permissions") } catch (_: RanchAccessDeniedException) { }
     }
     @Test fun permissionRevocationAppliesOnNextLocalRequest() = runBlocking {
         val owner = repo()
-        val member = owner.create(input(permissions = RanchPermissions(true, true, true, true)))
+        val member = owner.create(input(permissions = RanchPermissions(true, true, true)))
         val worker = repo()
         worker.selectDemoUser(member.id)
         assertTrue(worker.currentAccess().allows(RanchAction.EDIT))
-        owner.updatePermissions(member.id, RanchPermissions(false, false, false, false), 1)
+        owner.updatePermissions(member.id, RanchPermissions(false, false, false))
         assertFalse(worker.currentAccess().allows(RanchAction.EDIT))
+        assertTrue(worker.currentAccess().allows(RanchAction.READ))
+        owner.revoke(member.id)
         assertFalse(worker.currentAccess().allows(RanchAction.READ))
     }
     @Test fun realSessionNeverReceivesLocalTeamOrProducerAccess() = runBlocking {
@@ -111,7 +112,7 @@ class TeamRepositoryTest {
         repository.selectDemoUser(member.id)
         val guarded = PermissionInventoryRepository(InventoryRepository { DemoInventoryData.snapshot().copy(canEdit = true) }, repository)
         assertFalse(guarded.load().canEdit)
-        repo().updatePermissions(member.id, RanchPermissions(read = false), 1)
+        repo().revoke(member.id)
         try { guarded.load(); fail("Read bypassed") } catch (_: RanchAccessDeniedException) { }
     }
     @Test fun inventoryRejectsMismatchedRanchFromSource() = runBlocking {
@@ -127,7 +128,7 @@ class TeamRepositoryTest {
         val guarded = PermissionAnimalEditorRepository(animals, worker)
         val context = guarded.loadEditor("animal-0")
         assertTrue(context.canEdit)
-        owner.updatePermissions(member.id, RanchPermissions(), 1)
+        owner.updatePermissions(member.id, RanchPermissions())
         try { guarded.save("animal-0", context.existing!!.form, context.existing.version); fail("Write bypassed") }
         catch (_: AnimalEditingDeniedException) { }
         assertFalse(java.io.File(temporary.root, "animals.json").exists())

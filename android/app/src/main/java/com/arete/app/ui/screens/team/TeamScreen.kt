@@ -27,19 +27,20 @@ import com.arete.app.ui.theme.*
 @Composable
 fun TeamScreen(onBack: () -> Unit, model: TeamViewModel = viewModel(factory = TeamViewModel.Factory)) {
     val state by model.state.collectAsState()
-    TeamContent(state, model::add, model::edit, model::change, model::password, model::save, model::cancel, model::load, onBack)
+    TeamContent(state, model::add, model::edit, model::change, model::password, model::save, model::cancel, model::load, onBack, model::revoke)
 }
 
 @Composable
 internal fun TeamContent(state: TeamUiState, onAdd: () -> Unit, onEdit: (TeamMember) -> Unit,
     onChange: ((TeamDraft) -> TeamDraft) -> Unit, onPassword: (String) -> Unit, onSave: () -> Unit,
-    onCancel: () -> Unit, onRetry: () -> Unit, onBack: () -> Unit) {
+    onCancel: () -> Unit, onRetry: () -> Unit, onBack: () -> Unit, onRevoke: (TeamMember) -> Unit = {}) {
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val finishTyping: () -> Unit = { focus.requestFocus(); keyboard?.hide() }
     val draft = state.draft
     var discard by remember { mutableStateOf(false) }
+    var revokeConfirmation by remember { mutableStateOf<TeamMember?>(null) }
     var showPassword by remember(draft?.memberId, draft == null) { mutableStateOf(false) }
     val back: () -> Unit = { if (!state.saving) {
         if (draft != null && state.dirty) discard = true
@@ -51,6 +52,14 @@ internal fun TeamContent(state: TeamUiState, onAdd: () -> Unit, onEdit: (TeamMem
         title = { Text("¿Salir sin guardar?") }, text = { Text("Se descartarán los cambios de este encargado.") },
         confirmButton = { TextButton(onClick = { discard = false; onCancel() }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Descartar") } },
         dismissButton = { TextButton(onClick = { discard = false }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Seguir editando") } })
+    revokeConfirmation?.let { member ->
+        AlertDialog(onDismissRequest = { revokeConfirmation = null },
+            title = { Text("¿Revocar acceso?") },
+            text = { Text("${member.name} ya no podrá acceder a este rancho. Se conserva su historial de trabajo.") },
+            confirmButton = { TextButton(onClick = { revokeConfirmation = null; onRevoke(member) },
+                modifier = Modifier.heightIn(min = 56.dp).testTag("team-confirm-revoke")) { Text("Revocar acceso") } },
+            dismissButton = { TextButton(onClick = { revokeConfirmation = null }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Cancelar") } })
+    }
 
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
@@ -68,14 +77,17 @@ internal fun TeamContent(state: TeamUiState, onAdd: () -> Unit, onEdit: (TeamMem
                         state.loading -> { CircularProgressIndicator(); Text("Cargando equipo…") }
                         state.snapshot == null -> AreteButton("Intentar de nuevo", onRetry, Modifier.testTag("team-retry"))
                         draft == null -> {
-                            AreteButton("Agregar encargado", onAdd, Modifier.testTag("team-add"))
+                            AreteButton("Agregar encargado", onAdd, Modifier.testTag("team-add"), enabled = !state.saving)
                             if (state.snapshot.members.isEmpty()) Text("Todavía no hay encargados en tu equipo.", style = MaterialTheme.typography.bodyLarge)
                             state.snapshot.members.forEach { member ->
                                 Column(Modifier.fillMaxWidth().testTag("team-member-${member.id}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(member.name, style = MaterialTheme.typography.titleMedium)
                                     Text(member.email, style = MaterialTheme.typography.bodyLarge)
-                                    Text(permissionSummary(member.permissions), style = MaterialTheme.typography.bodyMedium)
-                                    AreteSecondaryButton("Cambiar permisos · ${member.name}", { onEdit(member) }, Modifier.testTag("team-edit-${member.id}"))
+                                    Text(if (member.active) permissionSummary(member.permissions) else "Acceso revocado", style = MaterialTheme.typography.bodyMedium)
+                                    if (member.active) {
+                                        AreteSecondaryButton("Cambiar permisos · ${member.name}", { onEdit(member) }, Modifier.testTag("team-edit-${member.id}"), enabled = !state.saving)
+                                        AreteSecondaryButton("Revocar acceso · ${member.name}", { revokeConfirmation = member }, Modifier.testTag("team-revoke-${member.id}"), enabled = !state.saving)
+                                    }
                                     HorizontalDivider(color = Line)
                                 }
                             }
@@ -93,11 +105,10 @@ internal fun TeamContent(state: TeamUiState, onAdd: () -> Unit, onEdit: (TeamMem
                                     { showPassword = !showPassword }, enabled = !state.saving)
                             }
                             Text("Permisos", style = MaterialTheme.typography.titleLarge)
-                            PermissionCheck("Lectura", "Consultar inventario y fichas", "read", draft.permissions.read, !state.saving) { checked -> onChange { it.copy(permissions = it.permissions.copy(read = checked)) } }
+                            Text("La lectura está incluida mientras el acceso esté activo. Para retirarle todo el acceso, usa «Revocar acceso».", style = MaterialTheme.typography.bodyMedium)
                             PermissionCheck("Captura", "Registrar partos, pesajes y eventos", "capture", draft.permissions.capture, !state.saving) { checked -> onChange { it.copy(permissions = it.permissions.copy(capture = checked)) } }
                             PermissionCheck("Edición", "Agregar y editar animales; registrar bajas", "edit", draft.permissions.edit, !state.saving) { checked -> onChange { it.copy(permissions = it.permissions.copy(edit = checked)) } }
                             PermissionCheck("Exportación", "Generar y descargar la Sábana", "export", draft.permissions.export, !state.saving) { checked -> onChange { it.copy(permissions = it.permissions.copy(export = checked)) } }
-                            if (permissionSummary(draft.permissions) == "Sin permisos") Text("Sin permisos, el encargado no podrá consultar ni registrar datos del rancho.", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -142,7 +153,7 @@ private fun PermissionCheck(label: String, description: String, tag: String, che
 }
 
 fun permissionSummary(value: RanchPermissions): String = buildList {
-    if (value.read) add("Lectura")
+    add("Lectura")
     if (value.capture) add("Captura")
     if (value.edit) add("Edición")
     if (value.export) add("Exportación")
