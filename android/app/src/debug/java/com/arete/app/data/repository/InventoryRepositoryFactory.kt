@@ -3,19 +3,33 @@ package com.arete.app.data.repository
 import com.arete.app.data.local.TokenStorage
 import com.arete.app.data.model.*
 import android.content.Context
+import com.arete.app.data.remote.ApiService
 import java.io.File
 
 // This entire source set is excluded from release builds. No real ranch is changed.
 object InventoryRepositoryFactory {
-    fun create(context: Context, tokenStorage: TokenStorage): InventoryRepository = createDemoAnimals(context, tokenStorage)
+    fun create(context: Context, tokenStorage: TokenStorage, apiService: ApiService, authRepository: AuthRepository): InventoryRepository {
+        val demo = createDemoAnimals(context, tokenStorage)
+        val remote = RemoteInventoryRepository(apiService, authRepository::getRanches)
+        return InventoryRepository {
+            if (tokenStorage.getSession()?.isDemo == true) demo.load() else remote.load()
+        }
+    }
 }
 
 object AnimalEditorRepositoryFactory {
-    fun create(context: Context, tokenStorage: TokenStorage): AnimalEditorRepository = createDemoAnimals(context, tokenStorage)
+    fun create(context: Context, tokenStorage: TokenStorage, remote: AnimalEditorRepository): AnimalEditorRepository {
+        val demo = createDemoAnimals(context, tokenStorage)
+        return object : AnimalEditorRepository {
+            private suspend fun selected() = if (tokenStorage.getSession()?.isDemo == true) demo else remote
+            override suspend fun loadEditor(animalId: String?) = selected().loadEditor(animalId)
+            override suspend fun save(animalId: String?, form: AnimalForm, expectedVersion: Int?) = selected().save(animalId, form, expectedVersion)
+        }
+    }
 }
 
 private fun createDemoAnimals(context: Context, tokens: TokenStorage) = DemoAnimalRepository(
-    File(context.filesDir, "hu19-demo/animals.json"), isDemoSession = { tokens.getToken() == "demo-token" }
+    File(context.filesDir, "hu19-demo/animals.json"), isDemoSession = { tokens.getSession()?.isDemo == true }
 )
 
 object DemoInventoryData {
@@ -27,7 +41,7 @@ object DemoInventoryData {
             repeat(sizes[0]) { index ->
                 add(animal(index, AnimalCategory.EWE).copy(
                     folio = if (index == 0) "AIR-2253" else "H-${index + 1}",
-                    reproductiveState = listOf("Mantenimiento", "Gestante", "En lactancia", "En empadre")[index % 4],
+                    reproductiveState = listOf("Vacía", "Gestante", "Lactando", "En empadre")[index % 4],
                     lastWeightKg = if (index % 5 == 4) null else 40.0 + index % 11
                 ))
             }
@@ -64,4 +78,13 @@ object DemoInventoryData {
         category = category,
         breed = "Dorper"
     )
+}
+
+object AnimalDetailRepositoryFactory {
+    fun create(context: Context, tokens: TokenStorage, remote: AnimalDetailRepository): AnimalDetailRepository {
+        val demo = LocalAnimalDetailRepository(createDemoAnimals(context, tokens))
+        return AnimalDetailRepository { id ->
+            if (tokens.getSession()?.isDemo == true) demo.loadDetail(id) else remote.loadDetail(id)
+        }
+    }
 }

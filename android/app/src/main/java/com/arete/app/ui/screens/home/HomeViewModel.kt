@@ -6,28 +6,29 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.arete.app.AreteApplication
+import com.arete.app.data.repository.TeamRepository
 import com.arete.app.data.repository.AuthRepository
 import com.arete.app.data.repository.SyncRepository
-import com.arete.app.data.repository.TeamRepository
+import com.arete.app.reader.LectorArete
+import com.arete.app.reader.ReaderState
+import com.arete.app.reader.TagReader
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 class HomeViewModel(
     private val authRepository: AuthRepository,
     syncRepository: SyncRepository,
-    val teamRepository: TeamRepository
+    val teamRepository: TeamRepository,
+    lectorArete: LectorArete
 ) : ViewModel() {
 
     val access = teamRepository.access
     fun refreshAccess() { viewModelScope.launch {
-        try { withContext(Dispatchers.IO) { teamRepository.refreshAccess() } }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { /* Unknown permissions remain unavailable on the home screen. */ }
+        try { teamRepository.refreshAccess() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { /* Keep permissions unavailable on error. */ }
     } }
 
     val pendingCount: StateFlow<Int> = syncRepository.pendingCount.stateIn(
@@ -35,6 +36,17 @@ class HomeViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = 0
     )
+
+    private val tagReader = TagReader(lectorArete, viewModelScope)
+    val readerState: StateFlow<ReaderState> = tagReader.state
+
+    fun readTag() {
+        tagReader.readTag()
+    }
+
+    fun onAnimalOpened() {
+        tagReader.onAnimalOpened()
+    }
 
     fun logout() {
         viewModelScope.launch {
@@ -46,7 +58,12 @@ class HomeViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as AreteApplication
-                HomeViewModel(app.container.authRepository, app.container.syncRepository, app.container.teamRepository)
+                HomeViewModel(
+                    authRepository = app.container.authRepository,
+                    syncRepository = app.container.syncRepository,
+                    teamRepository = app.container.teamRepository,
+                    lectorArete = app.container.lectorArete
+                )
             }
         }
     }
