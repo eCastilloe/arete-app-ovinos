@@ -25,8 +25,12 @@ import com.arete.app.alerts.NotificationAlertPresenter
 import com.arete.app.alerts.PreferencesShownAlertStore
 import com.arete.app.reader.LectorArete
 import com.arete.app.reader.SimulatedLectorArete
+import com.arete.app.data.repository.ActiveRanchRepository
+import com.arete.app.data.repository.scopedInventory
+import com.arete.app.data.repository.scopedEditor
+import com.arete.app.alerts.ScopedAlertDataSource
 
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
 
     val tokenStorage = TokenStorage(context)
 
@@ -67,22 +71,27 @@ class AppContainer(context: Context) {
         .build()
     val apiService = createService(authenticatedClient, ApiService::class.java)
     val authRepository = AuthRepository(authApi, tokenStorage, authenticatedApi = apiService)
+    val activeRanch = ActiveRanchRepository(tokenStorage, { authRepository.validateSession().getOrThrow() })
     val syncRepository = SyncRepository(database.pendingOperationDao())
-    val inventoryRepository = InventoryRepositoryFactory.create(context, tokenStorage, apiService, authRepository)
+    val inventoryRepository = scopedInventory(activeRanch) { scope ->
+        InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches)
+    }
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())
-    private val remoteAnimalEditor = RemoteAnimalEditorRepository(animalApiService, {
-        authRepository.validateSession().getOrThrow()
-        authRepository.getRanches()
-    }, animalPhotoStore::find, animalPhotoStore::associate)
-    val animalEditorRepository = AnimalEditorRepositoryFactory.create(context, tokenStorage, remoteAnimalEditor)
+    // Cada ViewModel recibe su propio contexto; un formulario anterior no cambia de destino.
+    val animalEditorRepository get(): com.arete.app.data.repository.AnimalEditorRepository {
+        val scope = activeRanch.scope()
+        val remote = RemoteAnimalEditorRepository(animalApiService, scope::ranches,
+            animalPhotoStore::find, animalPhotoStore::associate, beforeWrite = { scope.check() })
+        return scopedEditor(scope, AnimalEditorRepositoryFactory.create(context, tokenStorage, remote))
+    }
     // HU-54 cambia solo esta línea por el lector NFC/QR real.
     val lectorArete: LectorArete = SimulatedLectorArete()
 
     // HU-39: avisos locales de parto y destete.
     val alertPresenter = NotificationAlertPresenter(context)
     val alertRunner = AlertRunner(
-        AlertDataSourceFactory.create(tokenStorage),
+        ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage)),
         PreferencesShownAlertStore(context),
         alertPresenter
     )

@@ -6,8 +6,8 @@ import com.arete.app.data.remote.ApiService
 
 object InventoryRepositoryFactory {
     @Suppress("UNUSED_PARAMETER")
-    fun create(context: Context, tokenStorage: TokenStorage, apiService: ApiService, authRepository: AuthRepository): InventoryRepository =
-        RemoteInventoryRepository(apiService, authRepository::getRanches)
+    fun create(context: Context, tokenStorage: TokenStorage, apiService: ApiService, ranches: suspend () -> List<com.arete.app.data.remote.dto.RanchAccessDto>): InventoryRepository =
+        RemoteInventoryRepository(apiService, ranches)
 }
 
 object AnimalEditorRepositoryFactory {

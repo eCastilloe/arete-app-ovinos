@@ -8,9 +8,9 @@ import java.io.File
 
 // This entire source set is excluded from release builds. No real ranch is changed.
 object InventoryRepositoryFactory {
-    fun create(context: Context, tokenStorage: TokenStorage, apiService: ApiService, authRepository: AuthRepository): InventoryRepository {
+    fun create(context: Context, tokenStorage: TokenStorage, apiService: ApiService, ranches: suspend () -> List<com.arete.app.data.remote.dto.RanchAccessDto>): InventoryRepository {
         val demo = createDemoAnimals(context, tokenStorage)
-        val remote = RemoteInventoryRepository(apiService, authRepository::getRanches)
+        val remote = RemoteInventoryRepository(apiService, ranches)
         return InventoryRepository {
             if (tokenStorage.getSession()?.isDemo == true) demo.load() else remote.load()
         }
