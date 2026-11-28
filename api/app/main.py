@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from app.db import engine
 from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
-from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes
+from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, bajas
 
 app = FastAPI(title="Arete API", description="API del sistema de control de ranchos ovinos", version="0.1.0")
 from fastapi.responses import JSONResponse
@@ -36,6 +36,8 @@ UNICOS = {
     "destete_pkey": ("id", "Ya existe un destete con ese id"),                        # HU-33
     "foto_evidencia_pkey": ("foto_id", "Ya existe una foto con ese id"),             # HU-05
     "foto_ruta_uq": ("foto_id", "Ya existe una foto en esa ruta"),                   # HU-05
+    "baja_pkey": ("id", "Ya existe una baja con ese id"),                             # HU-21
+    "baja_animal_uq": ("animal_id", "Este animal ya tiene una baja registrada"),     # HU-21
 }
 
 
@@ -94,6 +96,7 @@ app.include_router(correcciones.router)
 app.include_router(ranchos.router)
 app.include_router(pesajes.router)
 app.include_router(fotos.router)
+app.include_router(bajas.router)
 
 @app.get("/salud", tags=["Sistema"])
 def salud():
