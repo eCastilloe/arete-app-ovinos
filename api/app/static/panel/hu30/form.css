@@ -1,0 +1,51 @@
+.birth-editor { color: #17201c; max-width: 1024px; margin: 0 auto; padding: 32px 24px 56px; font-size: 18px; line-height: 1.5; }
+.birth-editor *, .birth-editor *::before, .birth-editor *::after { box-sizing: border-box; }
+.birth-editor [hidden] { display: none !important; }
+.birth-editor h1, .birth-editor h2, .birth-editor legend { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; }
+.birth-editor h1 { font-size: clamp(36px, 4vw, 48px); line-height: 1.1; margin: 4px 0 16px; }
+.birth-editor h2 { font-size: 30px; margin: 0 0 12px; }
+.birth-heading { border-bottom: 1px solid #c9cfc8; padding-bottom: 8px; }
+.birth-eyebrow { color: #2d5b4a; font-weight: bold; margin: 0; }
+.birth-intro { max-width: 72ch; }
+.birth-editor fieldset { min-width: 0; border: 1px solid #c9cfc8; border-radius: 8px; background: #fafbf8; padding: 24px; margin: 28px 0; }
+.birth-editor legend { padding: 0 8px; font-size: 28px; }
+.birth-editor label { display: block; font-weight: bold; margin-bottom: 8px; }
+.birth-editor label span { font-weight: normal; }
+.birth-editor input, .birth-editor select, .birth-editor textarea, .birth-editor button { font: inherit; color: inherit; border: 1px solid #4a5550; border-radius: 4px; padding: 12px 14px; min-height: 56px; }
+.birth-editor input:not([type=checkbox]), .birth-editor select, .birth-editor textarea { width: 100%; background: #fff; }
+.birth-editor input[type=file] { padding: 8px; }
+.birth-editor input[type=file]::file-selector-button { font: inherit; min-height: 56px; margin-right: 12px; }
+.birth-editor input[type=checkbox] { width: 24px; height: 24px; min-height: 24px; accent-color: #2d5b4a; }
+.birth-editor :focus-visible { outline: 3px solid #154473; outline-offset: 3px; }
+.birth-editor [aria-invalid=true] { border: 2px solid #8a1f17; }
+.birth-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.birth-help { color: #4a5550; margin: 8px 0 12px; font-size: 16px; }
+.birth-error { color: #8a1f17; font-size: 16px; margin: 6px 0 8px; }
+.birth-error:empty { display: none; }
+.birth-lamb { border-top: 1px solid #c9cfc8; margin-top: 20px; padding: 20px 0; }
+.birth-lamb h3 { font-size: 20px; margin: 0 0 16px; }
+.birth-lamb[data-removed=true] { background: #eef0ea; padding: 16px; }
+.birth-lamb[data-removed=true] h3 { text-decoration: line-through; }
+.birth-sex { display: inline-block; padding: 4px 12px; border: 1px solid; border-radius: 4px; margin-left: 12px; font-size: 16px; }
+.birth-sex[data-sex=H] { background: #f6c6d6; border-color: #7e1844; color: #5e0f30; }
+.birth-sex[data-sex=M] { background: #c4dcf3; border-color: #154473; color: #0e3159; }
+.birth-alive { display: flex !important; align-items: center; gap: 12px; min-height: 56px; }
+.birth-lamb-actions { margin-top: 16px; }
+.birth-editor button { cursor: pointer; }
+.birth-editor .birth-primary { background: #2d5b4a; border-color: #2d5b4a; color: white; font-weight: bold; }
+.birth-editor .birth-secondary { background: #eef0ea; border-color: #2d5b4a; }
+.birth-editor button:disabled { background: #dce0da; border-color: #b8bfb7; color: #4a5550; cursor: not-allowed; }
+.birth-notice { background: #eef0ea; border-left: 5px solid #2d5b4a; padding: 16px 20px; margin: 20px 0; }
+.birth-failure { background: #f7d9d5; border-color: #8a1f17; }
+.birth-original summary { cursor: pointer; min-height: 56px; padding: 16px 0; text-decoration: underline; }
+.birth-photo { margin-top: 16px; }
+.birth-photo img { display: block; max-width: 320px; max-height: 260px; width: 100%; object-fit: contain; border-radius: 4px; }
+.birth-actions { border-top: 1px solid #c9cfc8; padding-top: 12px; }
+.birth-actions button { width: 100%; }
+.birth-result { border: 2px solid #2d5b4a; border-radius: 8px; background: #fafbf8; padding: 24px; margin-top: 28px; }
+@media (max-width: 620px) {
+  .birth-editor { padding: 24px 16px 40px; }
+  .birth-editor fieldset { padding: 16px; }
+  .birth-grid { grid-template-columns: 1fr; gap: 12px; }
+  .birth-editor input[type=file] { font-size: 16px; }
+}
