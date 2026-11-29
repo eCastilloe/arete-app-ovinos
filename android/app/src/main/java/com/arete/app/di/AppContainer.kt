@@ -25,6 +25,9 @@ import com.arete.app.alerts.NotificationAlertPresenter
 import com.arete.app.alerts.PreferencesShownAlertStore
 import com.arete.app.reader.LectorArete
 import com.arete.app.reader.SimulatedLectorArete
+import com.arete.app.data.remote.GenealogyApiService
+import com.arete.app.data.repository.GenealogyRepositoryFactory
+import com.arete.app.data.repository.RemoteGenealogyRepository
 
 class AppContainer(context: Context) {
 
@@ -86,4 +89,12 @@ class AppContainer(context: Context) {
         PreferencesShownAlertStore(context),
         alertPresenter
     )
+
+    // HU-23: read-only genealogy. Authorization stays on the server; no edit permission required.
+    private val genealogyApi = createService(authenticatedClient, GenealogyApiService::class.java)
+    val genealogyRepository = GenealogyRepositoryFactory.create(tokenStorage,
+        RemoteGenealogyRepository(animalApiService, genealogyApi, {
+            authRepository.validateSession().getOrThrow()
+            authRepository.getRanches()
+        }))
 }

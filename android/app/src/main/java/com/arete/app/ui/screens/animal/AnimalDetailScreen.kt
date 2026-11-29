@@ -23,7 +23,8 @@ import com.arete.app.ui.theme.AreteTheme
 @Composable
 fun AnimalDetailScreen(
     animalId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onGenealogy: () -> Unit = {}
 ) {
     Scaffold { innerPadding ->
         Column(
@@ -40,6 +41,8 @@ fun AnimalDetailScreen(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            // Keep this callback when the complete HU-20 detail replaces the provisional view.
+            AreteSecondaryButton(text = "Ver familia", onClick = onGenealogy)
             Spacer(modifier = Modifier.weight(1f))
             AreteSecondaryButton(text = "Volver", onClick = onBack)
         }

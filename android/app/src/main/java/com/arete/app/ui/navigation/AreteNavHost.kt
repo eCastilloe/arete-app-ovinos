@@ -20,6 +20,7 @@ import com.arete.app.ui.screens.animal.AnimalDetailScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
 import com.arete.app.ui.screens.inventory.InventoryScreen
+import com.arete.app.ui.screens.genealogy.GenealogyScreen
 
 @Composable
 fun AreteNavHost(isLoggedIn: Boolean?) {
@@ -63,8 +64,15 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
         ) { entry ->
             AnimalDetailScreen(
                 animalId = entry.arguments?.getString(AppRoutes.ARG_ANIMAL_ID).orEmpty(),
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onGenealogy = { navController.navigate(AppRoutes.genealogy(
+                    entry.arguments?.getString(AppRoutes.ARG_ANIMAL_ID).orEmpty())) }
             )
+        }
+        composable(AppRoutes.GENEALOGY,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
+            GenealogyScreen(onBack = { navController.popBackStack() },
+                onAnimalClick = { id -> navController.navigate(AppRoutes.animalDetail(id)) { launchSingleTop = true } })
         }
     }
 
