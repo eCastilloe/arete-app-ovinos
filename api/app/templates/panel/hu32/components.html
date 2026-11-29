@@ -1,0 +1,53 @@
+{% macro ranch_heading(title, subtitle) -%}
+<header class="hu32-heading">
+  <p class="hu32-eyebrow">Panel de la Asociación</p>
+  <h1>{{ title }}</h1>
+  <p class="hu32-intro">{{ subtitle }}</p>
+  <div class="hu32-context">
+    <p>Viendo el rancho <strong>{{ ranch.name }}</strong></p>
+    <span class="hu32-readonly">Consulta de solo lectura</span>
+  </div>
+</header>
+{% if preview %}<p class="hu32-preview" role="status">Vista de prueba local</p>{% endif %}
+{%- endmacro %}
+
+{% macro error_message(error) -%}
+<section class="hu32-notice hu32-error" role="alert">
+  <h2>No se pudo mostrar la información</h2>
+  <p>{{ error.message }}</p>
+  {% if error.status in [401, 403, 404] %}
+  <p>Revisa tu sesión y el rancho seleccionado en el panel.</p>
+  {% else %}
+  <p>Vuelve a intentar la consulta cuando tengas conexión.</p>
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{% macro comparison(rows, title, identifier) -%}
+<h3 id="{{ identifier }}-heading">{{ title }}</h3>
+<p class="hu32-scroll-help" id="{{ identifier }}-help">En pantallas pequeñas, desliza la tabla para ver Antes y Después juntos.</p>
+<div class="hu32-table-scroll" role="region" aria-labelledby="{{ identifier }}-heading" aria-describedby="{{ identifier }}-help" tabindex="0">
+  <table class="hu32-comparison">
+    <thead>
+      <tr><th scope="col">Dato</th><th scope="col">Antes</th><th scope="col">Después</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr{% if row.changed %} class="hu32-changed"{% endif %}>
+        <th scope="row">{{ row.label }}{% if row.changed %}<span class="hu32-change-label">Cambió</span>{% endif %}</th>
+        <td>{{ row.before if row.before is not none else 'Sin registro' }}</td>
+        <td>{{ row.after if row.after is not none else 'Sin registro' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}
+
+{% macro female_tag(folio) -%}
+<span class="hu32-animal-tag">
+  <span class="hu32-tag-hole" aria-hidden="true"></span>
+  <strong>{{ folio }}</strong>
+  <span>♀ Hembra</span>
+</span>
+{%- endmacro %}
