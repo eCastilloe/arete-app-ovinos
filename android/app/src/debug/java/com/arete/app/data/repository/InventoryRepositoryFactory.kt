@@ -32,6 +32,17 @@ private fun createDemoAnimals(context: Context, tokens: TokenStorage) = DemoAnim
     File(context.filesDir, "hu19-demo/animals.json"), isDemoSession = { tokens.getSession()?.isDemo == true }
 )
 
+object AnimalDischargeRepositoryFactory {
+    fun create(context: Context, tokens: TokenStorage, remote: AnimalDischargeRepository): AnimalDischargeRepository {
+        val demo = createDemoAnimals(context, tokens)
+        return object : AnimalDischargeRepository {
+            private suspend fun selected() = if (tokens.getSession()?.isDemo == true) demo else remote
+            override suspend fun loadDischarge(animalId: String) = selected().loadDischarge(animalId)
+            override suspend fun discharge(context: DischargeContext, discharge: AnimalDischarge) = selected().discharge(context, discharge)
+        }
+    }
+}
+
 object DemoInventoryData {
     const val RANCH_ID = "rancho-de-ejemplo"
 

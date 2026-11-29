@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.arete.app.ui.screens.animal.AnimalEditorScreen
+import com.arete.app.ui.screens.animal.AnimalDischargeScreen
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -47,9 +48,11 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
         }
         composable(AppRoutes.INVENTORY) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("inventoryRefresh", 0L).collectAsState()
+            val dischargeSaved by entry.savedStateHandle.getStateFlow("dischargeSaved", false).collectAsState()
             InventoryScreen(onHome = { navController.navigate(AppRoutes.HOME) { popUpTo(AppRoutes.INVENTORY) { inclusive = true }; launchSingleTop = true } },
                 onAdd = { navController.navigate(AppRoutes.animalEditor()) },
-                onEdit = { id -> navController.navigate(AppRoutes.animalEditor(id)) }, refreshKey = refresh)
+                onEdit = { id -> navController.navigate(AppRoutes.animalEditor(id)) }, refreshKey = refresh,
+                onDetail = { id -> navController.navigate(AppRoutes.animalDetail(id)) }, dischargeSaved = dischargeSaved)
         }
         composable(AppRoutes.ANIMAL_EDITOR, arguments = listOf(navArgument("animalId") { defaultValue = "" })) {
             AnimalEditorScreen(onBack = { navController.popBackStack() }, onSaved = {
@@ -58,12 +61,25 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
             })
         }
         composable(
+            AppRoutes.ANIMAL_DISCHARGE,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })
+        ) {
+            AnimalDischargeScreen(onBack = { navController.popBackStack() }, onSaved = {
+                navController.navigate(AppRoutes.INVENTORY) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+                navController.currentBackStackEntry?.savedStateHandle?.set("dischargeSaved", true)
+            })
+        }
+        composable(
             route = AppRoutes.ANIMAL_DETAIL,
             arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })
         ) { entry ->
             AnimalDetailScreen(
                 animalId = entry.arguments?.getString(AppRoutes.ARG_ANIMAL_ID).orEmpty(),
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onDischarge = { navController.navigate(AppRoutes.animalDischarge(it)) }
             )
         }
     }

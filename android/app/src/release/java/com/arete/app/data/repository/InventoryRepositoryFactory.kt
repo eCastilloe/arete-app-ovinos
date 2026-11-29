@@ -14,3 +14,8 @@ object AnimalEditorRepositoryFactory {
     @Suppress("UNUSED_PARAMETER")
     fun create(context: Context, tokenStorage: TokenStorage, remote: AnimalEditorRepository): AnimalEditorRepository = remote
 }
+
+object AnimalDischargeRepositoryFactory {
+    @Suppress("UNUSED_PARAMETER")
+    fun create(context: Context, tokens: TokenStorage, remote: AnimalDischargeRepository): AnimalDischargeRepository = remote
+}
