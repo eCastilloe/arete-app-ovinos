@@ -170,9 +170,10 @@ class LiveInventoryTest {
                 compose.onNodeWithText("Inicio").performClick()
                 compose.onNodeWithText("Leer arete").assertHeightIsAtLeast(56.dp).performClick()
                 compose.waitUntil(5_000) { compose.onAllNodesWithText("Ficha del animal").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Identificador: 00000000-0000-4000-8000-000000000001").assertIsDisplayed()
+                compose.waitUntil(5_000) { compose.onAllNodesWithText("Arete H-4").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Arete H-4").assertIsDisplayed()
                 capture("demo-reader")
-                compose.onNodeWithText("Volver").performClick()
+                compose.onNodeWithTag("detail-back").performClick()
                 compose.onNodeWithText("Ver inventario").performClick()
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("inventory-search").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Datos de ejemplo · prueba local").assertIsDisplayed()
