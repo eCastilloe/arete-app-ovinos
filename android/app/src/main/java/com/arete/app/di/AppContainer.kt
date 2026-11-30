@@ -42,6 +42,17 @@ import com.arete.app.data.repository.scopedDetail
 import com.arete.app.data.repository.AnimalEditorRepository
 import com.arete.app.data.repository.AnimalDetailRepository
 import com.arete.app.alerts.ScopedAlertDataSource
+import com.arete.app.data.local.DeviceIdStore
+import com.arete.app.data.remote.SyncApiService
+import com.arete.app.data.repository.OfflineAnimalEditorRepository
+import com.arete.app.data.repository.OfflineQueue
+import com.arete.app.data.repository.SyncProcessor
+import com.arete.app.data.sync.SyncScheduler
+import android.os.Build
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class AppContainer(private val context: Context) {
 
@@ -97,11 +108,19 @@ class AppContainer(private val context: Context) {
     }, teamRepository)
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())
+    // HU-42: buzón de salida y su envío a POST /sync/push.
+    private val deviceIdStore = DeviceIdStore(context)
+    val offlineQueue = OfflineQueue(database.pendingOperationDao(), tokenStorage, { SyncScheduler.request(context) })
+    val syncProcessor = SyncProcessor(database.pendingOperationDao(),
+        createService(authenticatedClient, SyncApiService::class.java, SyncApiService.converterFactory()),
+        tokenStorage, deviceIdStore::get, Build.MODEL, BuildConfig.VERSION_NAME)
     // Cada ViewModel recibe su propio contexto; un formulario anterior no cambia de destino.
     val animalEditorRepository get(): AnimalEditorRepository {
         val scope = activeRanch.scope()
-        val remote = RemoteAnimalEditorRepository(animalApiService, scope::ranches,
+        val online = RemoteAnimalEditorRepository(animalApiService, scope::ranches,
             animalPhotoStore::find, animalPhotoStore::associate, beforeWrite = { scope.check() })
+        // Sin señal, el alta o la edición queda en la cola en lugar de perderse (HU-42).
+        val remote = OfflineAnimalEditorRepository(online, offlineQueue, animalPhotoStore::associate)
         return PermissionAnimalEditorRepository(
             scopedEditor(scope, AnimalEditorRepositoryFactory.create(context, tokenStorage, remote)), teamRepository)
     }
@@ -121,4 +140,12 @@ class AppContainer(private val context: Context) {
         PreferencesShownAlertStore(context),
         alertPresenter
     )
+
+    /** Al abrir la app o al iniciar sesión se envía lo que haya quedado pendiente de ese usuario. */
+    fun startSync() {
+        applicationScope.launch {
+            tokenStorage.sessionFlow.map { it?.takeUnless { session -> session.isDemo }?.userId }
+                .filterNotNull().distinctUntilChanged().collect { SyncScheduler.request(context) }
+        }
+    }
 }

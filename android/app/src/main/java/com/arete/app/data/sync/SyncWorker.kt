@@ -1,0 +1,42 @@
+package com.arete.app.data.sync
+
+import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.arete.app.AreteApplication
+import com.arete.app.data.repository.SyncOutcome
+import java.util.concurrent.TimeUnit
+
+/** Envía la cola offline (HU-42). Solo arranca cuando el celular tiene red. */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = try {
+        when ((applicationContext as AreteApplication).container.syncProcessor.run()) {
+            SyncOutcome.DONE, SyncOutcome.STOPPED -> Result.success()
+            SyncOutcome.RETRY -> Result.retry()
+        }
+    } catch (_: Exception) {
+        Result.retry()
+    }
+}
+
+object SyncScheduler {
+    private const val NAME = "sync-cola"
+
+    /**
+     * Pide un envío en cuanto haya red. Si ya hay uno en curso, este queda formado detrás
+     * para recoger lo que se capturó mientras tanto.
+     */
+    fun request(context: Context) {
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+}

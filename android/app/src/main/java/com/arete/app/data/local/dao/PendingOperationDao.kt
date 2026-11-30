@@ -12,12 +12,15 @@ interface PendingOperationDao {
     @Insert
     suspend fun insert(operation: PendingOperationEntity)
 
-    @Query("SELECT * FROM pending_operations WHERE status = 'pending' ORDER BY capturedAt ASC")
-    suspend fun getPending(): List<PendingOperationEntity>
+    /** Siguientes operaciones pendientes del usuario, en el orden en que se capturaron. */
+    @Query("SELECT * FROM pending_operations WHERE status = 'pending' AND userId = :userId ORDER BY sequence ASC LIMIT :limit")
+    suspend fun nextBatch(userId: String, limit: Int): List<PendingOperationEntity>
 
     @Query("SELECT COUNT(*) FROM pending_operations WHERE status = 'pending'")
     fun observePendingCount(): Flow<Int>
 
-    @Query("UPDATE pending_operations SET status = :status WHERE id = :id")
-    suspend fun updateStatus(id: String, status: String)
+    @Query("""UPDATE pending_operations
+                 SET status = :status, resultCode = :code, resultDetail = :detail, serverVersion = :version
+               WHERE opId = :opId""")
+    suspend fun saveResult(opId: String, status: String, code: String?, detail: String?, version: Int?)
 }
