@@ -88,6 +88,12 @@ fun scopedInventory(active: ActiveRanchRepository, create: (RanchScope) -> Inven
     result
 }
 
+/** La ficha se lee del rancho de su visita; si el rancho cambia mientras responde, se descarta. */
+fun scopedDetail(scope: RanchScope, delegate: AnimalDetailRepository) = AnimalDetailRepository { animalId ->
+    scope.check()
+    delegate.loadDetail(animalId).also { scope.check() }
+}
+
 fun scopedEditor(scope: RanchScope, delegate: AnimalEditorRepository) = object : AnimalEditorRepository {
     override suspend fun loadEditor(animalId: String?) = run {
         scope.check()

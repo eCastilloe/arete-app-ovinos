@@ -61,9 +61,10 @@ class LiveLoginScreenTest {
                     compose.onNodeWithText("Inicio").performClick()
                     compose.onNodeWithText("Leer arete").assertIsDisplayed().assertHeightIsAtLeast(56.dp).performClick()
                     waitForText("Ficha del animal")
-                    compose.onNodeWithText("Identificador: 00000000-0000-4000-8000-000000000001").assertIsDisplayed()
+                    // Con datos reales la ficha depende de que exista el animal de prueba (HU-45);
+                    // aquí solo se comprueba que "Leer arete" abre la ficha y se puede volver.
                     capture("$account-reader")
-                    compose.onNodeWithText("Volver").performClick()
+                    compose.onNodeWithTag("detail-back").performClick()
                     compose.onNodeWithText("Cerrar sesión").performClick()
                     waitForText("Entrar a tu rancho")
                     assertNull(runBlocking { container.tokenStorage.getSession() })

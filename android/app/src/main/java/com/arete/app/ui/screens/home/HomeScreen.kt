@@ -1,5 +1,13 @@
 package com.arete.app.ui.screens.home
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.arete.app.ui.components.RanchActions
+import com.arete.app.ui.screens.team.DemoTeamControls
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,10 +33,19 @@ import com.arete.app.ui.components.SexChip
 @Composable
 fun HomeScreen(
     onInventory: () -> Unit = {},
+    onTeam: () -> Unit = {},
     onAnimalRead: (animalId: String) -> Unit,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
 ) {
     val pendingCount by viewModel.pendingCount.collectAsState()
+    val access by viewModel.access.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel) { viewModel.refreshAccess() }
+    DisposableEffect(lifecycle, viewModel) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshAccess() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val readerState by viewModel.readerState.collectAsState()
 
     val syncStatus = when (pendingCount) {
@@ -50,6 +67,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -59,7 +77,7 @@ fun HomeScreen(
                 SexChip(sex = Sex.FEMALE)
                 SexChip(sex = Sex.MALE)
             }
-            Spacer(modifier = Modifier.weight(1f))
+            access?.let { Text(it.ranchName, style = MaterialTheme.typography.titleMedium) }
 
             val errorState = readerState as? ReaderState.Error
             if (errorState != null) {
@@ -74,7 +92,9 @@ fun HomeScreen(
                 onClick = viewModel::readTag,
                 enabled = readerState !is ReaderState.Reading
             )
-            AreteSecondaryButton(text = "Ver inventario", onClick = onInventory)
+            if (access == null) AreteSecondaryButton("Consultar permisos", viewModel::refreshAccess)
+            RanchActions(access, onInventory, onTeam)
+            DemoTeamControls(viewModel.teamRepository)
             AreteSecondaryButton(text = "Cerrar sesión", onClick = viewModel::logout)
         }
     }

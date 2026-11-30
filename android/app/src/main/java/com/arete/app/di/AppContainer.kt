@@ -14,10 +14,20 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 import androidx.room.Room
 import com.arete.app.data.local.AppDatabase
+import com.arete.app.data.repository.TeamRepositoryFactory
+import com.arete.app.data.repository.RemoteTeamRepository
+import com.arete.app.data.remote.TeamApiService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import com.arete.app.data.repository.PermissionInventoryRepository
+import com.arete.app.data.repository.PermissionAnimalEditorRepository
 import com.arete.app.data.repository.AuthRepository
 import com.arete.app.data.repository.SyncRepository
 import com.arete.app.data.repository.InventoryRepositoryFactory
 import com.arete.app.data.repository.AnimalEditorRepositoryFactory
+import com.arete.app.data.repository.AnimalDetailRepositoryFactory
+import com.arete.app.data.repository.RemoteAnimalDetailRepository
 import com.arete.app.data.local.AnimalPhotoStore
 import com.arete.app.alerts.AlertDataSourceFactory
 import com.arete.app.alerts.AlertRunner
@@ -28,6 +38,9 @@ import com.arete.app.reader.SimulatedLectorArete
 import com.arete.app.data.repository.ActiveRanchRepository
 import com.arete.app.data.repository.scopedInventory
 import com.arete.app.data.repository.scopedEditor
+import com.arete.app.data.repository.scopedDetail
+import com.arete.app.data.repository.AnimalEditorRepository
+import com.arete.app.data.repository.AnimalDetailRepository
 import com.arete.app.alerts.ScopedAlertDataSource
 
 class AppContainer(private val context: Context) {
@@ -73,17 +86,30 @@ class AppContainer(private val context: Context) {
     val authRepository = AuthRepository(authApi, tokenStorage, authenticatedApi = apiService)
     val activeRanch = ActiveRanchRepository(tokenStorage, { authRepository.validateSession().getOrThrow() })
     val syncRepository = SyncRepository(database.pendingOperationDao())
-    val inventoryRepository = scopedInventory(activeRanch) { scope ->
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val remoteTeamRepository = RemoteTeamRepository(
+        createService(authenticatedClient, TeamApiService::class.java), tokenStorage,
+        { authRepository.validateSession().getOrThrow() }, applicationScope)
+    val teamRepository = TeamRepositoryFactory.create(context, tokenStorage, remoteTeamRepository, applicationScope)
+    // HU-14 limita la consulta al rancho activo; HU-12 aplica los permisos de ese mismo rancho.
+    val inventoryRepository = PermissionInventoryRepository(scopedInventory(activeRanch) { scope ->
         InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches)
-    }
+    }, teamRepository)
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())
     // Cada ViewModel recibe su propio contexto; un formulario anterior no cambia de destino.
-    val animalEditorRepository get(): com.arete.app.data.repository.AnimalEditorRepository {
+    val animalEditorRepository get(): AnimalEditorRepository {
         val scope = activeRanch.scope()
         val remote = RemoteAnimalEditorRepository(animalApiService, scope::ranches,
             animalPhotoStore::find, animalPhotoStore::associate, beforeWrite = { scope.check() })
-        return scopedEditor(scope, AnimalEditorRepositoryFactory.create(context, tokenStorage, remote))
+        return PermissionAnimalEditorRepository(
+            scopedEditor(scope, AnimalEditorRepositoryFactory.create(context, tokenStorage, remote)), teamRepository)
+    }
+    // La ficha también queda ligada a la visita: con otro rancho activo, su respuesta se descarta.
+    val animalDetailRepository get(): AnimalDetailRepository {
+        val scope = activeRanch.scope()
+        return scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
+            RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find)))
     }
     // HU-54 cambia solo esta línea por el lector NFC/QR real.
     val lectorArete: LectorArete = SimulatedLectorArete()
