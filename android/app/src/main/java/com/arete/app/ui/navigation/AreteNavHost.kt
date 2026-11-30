@@ -17,6 +17,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.arete.app.ui.screens.animal.AnimalDetailScreen
+import com.arete.app.ui.screens.team.TeamScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
 import com.arete.app.ui.screens.inventory.InventoryScreen
@@ -42,9 +43,11 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onAnimalRead = { animalId ->
                     navController.navigate(AppRoutes.animalDetail(animalId))
                 },
+                onTeam = { navController.navigate(AppRoutes.TEAM) { launchSingleTop = true } },
                 onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } }
             )
         }
+        composable(AppRoutes.TEAM) { TeamScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.INVENTORY) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("inventoryRefresh", 0L).collectAsState()
             InventoryScreen(onHome = { navController.navigate(AppRoutes.HOME) { popUpTo(navController.graph.id) { inclusive = true }; launchSingleTop = true } },

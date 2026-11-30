@@ -2,6 +2,7 @@ package com.arete.app.ui.navigation
 
 object AppRoutes {
     const val LOGIN = "login"
+    const val TEAM = "team"
     const val HOME = "home"
     const val INVENTORY = "inventory"
     // Ficha del animal (HU-20). La usan el inventario y "Leer arete" (HU-53).
