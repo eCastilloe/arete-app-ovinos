@@ -23,7 +23,9 @@ class RemoteTeamRepository(
 
     private fun sessionAccess(session: AuthSession?): RanchAccess? {
         if (session == null || session.isDemo || !session.isValid(System.currentTimeMillis())) return null
-        val ranch = session.ranches.firstOrNull() ?: return null
+        // El mismo rancho que muestra la cabecera (HU-14): el activo o, si ya no está autorizado, el primero.
+        val ranch = session.ranches.find { it.ranchId == session.activeRanchId }
+            ?: session.ranches.firstOrNull() ?: return null
         // Roles de la BD: rancho = productor, encargado, veterinario; Asociación = admin, tecnico, veterinario.
         // El veterinario usa sus casillas de /auth/yo (por la Asociación llegan todas en true).
         val role = when (ranch.role) {

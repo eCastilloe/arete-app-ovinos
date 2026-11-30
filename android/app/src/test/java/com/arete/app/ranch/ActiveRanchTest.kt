@@ -4,6 +4,9 @@ import com.arete.app.auth.*
 import com.arete.app.data.local.AuthSession
 import com.arete.app.data.model.*
 import com.arete.app.data.remote.dto.*
+import com.arete.app.data.remote.TeamApiService
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
 import com.arete.app.data.repository.*
 import com.arete.app.alerts.*
 import kotlinx.coroutines.*
@@ -22,6 +25,42 @@ class ActiveRanchTest {
         try { action(); fail("Debió rechazar el cambio") } catch (_: IllegalStateException) { }
     }
 
+    @Test fun `con B activo inventario ficha y equipo usan B`() = runBlocking {
+        // Sesión sin vencimiento: RemoteTeamRepository la valida con el reloj real.
+        val store = MemorySessions(AuthSession("access", "refresh", Long.MAX_VALUE, Long.MAX_VALUE,
+            userId = "test-user", ranches = listOf(a, b), activeRanchId = "a"))
+        val repo = active(store)
+        repo.choose("b")
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            // Mi equipo (HU-12): no hace peticiones para saber el acceso; solo lee la sesión.
+            val api = Retrofit.Builder().baseUrl("https://example.invalid/")
+                .addConverterFactory(GsonConverterFactory.create()).build().create(TeamApiService::class.java)
+            val team = RemoteTeamRepository(api, store, {}, appScope)
+            assertEquals("b", team.currentAccess().ranchId)
+
+            // Inventario (HU-18 + HU-12): la consulta y los permisos son del mismo rancho.
+            val inventory = PermissionInventoryRepository(scopedInventory(repo) { scope ->
+                InventoryRepository { InventorySnapshot(scope.ranches().single().ranchId, "Rancho b", emptyList(), canEdit = true) }
+            }, team)
+            assertEquals("b", inventory.load().ranchId)
+
+            // Ficha (HU-20): recibe solo el rancho activo.
+            assertEquals(listOf("b"), repo.scope().ranches().map { it.ranchId })
+        } finally {
+            appScope.cancel()
+        }
+    }
+    @Test fun `la ficha se descarta si el rancho cambia mientras responde`() = runBlocking {
+        val store = MemorySessions(session())
+        val repo = active(store)
+        val detail = scopedDetail(repo.scope(), AnimalDetailRepository { id ->
+            repo.choose("b")
+            AnimalDetail(AnimalRecord(id, "a", AnimalForm()), "Rancho a", "", "", false, false)
+        })
+        try { detail.loadDetail("animal-1"); fail("Debió descartar la ficha del rancho anterior") }
+        catch (_: RanchChangedException) { }
+    }
     @Test fun `un productor con uno y un encargado no ven selector`() = runBlocking {
         assertFalse(active(MemorySessions(session(listOf(a)))).requireCurrent().canChoose)
         val workers = MemorySessions(session(listOf(ranch("a", "encargado"), ranch("b", "encargado"))))
