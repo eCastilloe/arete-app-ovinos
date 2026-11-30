@@ -1,80 +1,161 @@
-"""Ejecuta la consulta real de ficha con datos efímeros, sin tocar Neon.
+"""HU-20 · Ficha del animal: último peso, peso al nacer y última circunferencia.
 
-SQLite verifica proyecciones/filtros/orden; el aislamiento RLS de PostgreSQL
-continúa cubierto por test_hu10_aislamiento.py con la BD de pruebas del equipo.
+FICHA_SQL usa LEFT JOIN LATERAL, que SQLite no soporta, así que estas pruebas
+corren contra PostgreSQL (rama dev de Neon, .env). Sin BD quedan skipped (CI).
 """
-import sqlite3
+import hashlib
+import os
+from datetime import timedelta
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
-from app.routers.animales import FICHA_SQL
+from app.schemas.animal import hoy_jalisco
+from tests.utilidades import bd, client, como, crear_rancho_con_productor, encabezados, sufijo
 
+pytestmark = bd
 
-@pytest.fixture
-def db():
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    fields = """id rancho_id folio siniiga registro_uno adn nombre sexo raza_id color
-        fecha_nacimiento fecha_nacimiento_aprox motivo_ingreso fecha_ingreso categoria
-        estado_reproductivo destino estado_sanitario situacion es_externo madre_id padre_id
-        tipo_parto_nacimiento metodo_concepcion criador propietario_actual observaciones
-        parto_origen_id version actualizado_en eliminado_en""".split()
-    conn.execute("CREATE TABLE animal (" + ",".join(f"{f} TEXT" for f in fields) + ")")
-    conn.executescript("""
-        CREATE TABLE raza (id INTEGER, nombre TEXT);
-        CREATE TABLE pesaje (id TEXT, animal_id TEXT, rancho_id TEXT, fecha TEXT,
-          creado_en TEXT, eliminado_en TEXT, peso_kg REAL, circunferencia_testicular_cm REAL);
-        CREATE TABLE parto (id TEXT, rancho_id TEXT, eliminado_en TEXT);
-        CREATE TABLE parto_cria (cria_id TEXT, parto_id TEXT, rancho_id TEXT,
-          eliminado_en TEXT, peso_nacimiento_kg REAL);
-        INSERT INTO animal (id, rancho_id, sexo, parto_origen_id) VALUES ('a', 'r1', 'M', 'b');
-        INSERT INTO parto VALUES ('b', 'r1', NULL);
-        INSERT INTO parto_cria VALUES ('a', 'b', 'r1', NULL, 3.2);
-    """)
-    yield conn
-    conn.close()
+HOY = hoy_jalisco()
+CAMPOS = ("ultimo_peso_kg", "peso_nacimiento_kg",
+          "ultima_circunferencia_testicular_cm", "fecha_ultima_circunferencia")
 
 
-def ficha(db):
-    return dict(db.execute(FICHA_SQL + " AND a.id = 'a'").fetchone())
+@pytest.fixture(scope="module")
+def d():
+    r1 = crear_rancho_con_productor("R1 HU-20")
+    r2 = crear_rancho_con_productor("R2 HU-20")
+    for r in (r1, r2):
+        r["h"] = encabezados(r["email"])
+        r["url"] = f"/ranchos/{r['rancho_id']}"
+    return {"r1": r1, "r2": r2}
 
 
-def test_peso_al_nacer_disponible_sin_inventar_un_pesaje(db):
-    row = ficha(db)
-    assert row["ultimo_peso_kg"] is None
-    assert row["peso_nacimiento_kg"] == 3.2
+def animal(r, **extra):
+    cuerpo = {"folio": "T-" + sufijo(), "sexo": "H", "categoria": "vientre",
+              "motivo_ingreso": "compra", "raza_id": 1, "fecha_nacimiento": "2022-03-10"} | extra
+    resp = client.post(f"{r['url']}/animales", json=cuerpo, headers=r["h"])
+    assert resp.status_code == 201, resp.text
+    return resp.json()
 
 
-def test_pesaje_y_ultima_medicion_con_fecha_se_consultan_por_separado(db):
-    db.executescript("""
-        INSERT INTO pesaje VALUES ('1', 'a', 'r1', '2026-11-20', '1', NULL, 17, 30);
-        INSERT INTO pesaje VALUES ('2', 'a', 'r1', '2026-11-21', '2', NULL, 18, NULL);
-        INSERT INTO pesaje VALUES ('3', 'a', 'r1', '2026-11-22', '3', 'anulado', 19, 32);
-        INSERT INTO pesaje VALUES ('4', 'a', 'r2', '2026-11-23', '4', NULL, 20, 40);
-    """)
-    row = ficha(db)
-    assert row["ultimo_peso_kg"] == 18
-    assert row["peso_nacimiento_kg"] == 3.2
-    assert row["ultima_circunferencia_testicular_cm"] == 30
-    assert row["fecha_ultima_circunferencia"] == "2026-11-20"
+def macho(r):
+    return animal(r, sexo="M", categoria="semental")
 
 
-@pytest.mark.parametrize("change", [
-    "UPDATE parto_cria SET eliminado_en = 'anulado'",
-    "UPDATE parto SET eliminado_en = 'anulado'",
-    "UPDATE parto_cria SET rancho_id = 'r2'",
-    "UPDATE parto SET rancho_id = 'r2'",
-    "UPDATE animal SET parto_origen_id = 'otro'",
-])
-def test_no_lee_peso_anulado_ajeno_o_sin_parto_de_origen(db, change):
-    db.execute(change)
-    assert ficha(db)["peso_nacimiento_kg"] is None
+def pesar(r, animal_id, dias_atras, peso, circ=None):
+    cuerpo = {"animal_id": animal_id, "fecha": str(HOY - timedelta(days=dias_atras)),
+              "tipo": "control", "peso_kg": peso}
+    if circ is not None:
+        cuerpo["circunferencia_testicular_cm"] = circ
+    resp = client.post(f"{r['url']}/pesajes", json=cuerpo, headers=r["h"])
+    assert resp.status_code == 201, resp.text
+    return resp.json()
 
 
-def test_hembra_no_expone_circunferencia_y_baja_logica_no_se_devuelve(db):
-    db.execute("INSERT INTO pesaje VALUES ('1', 'a', 'r1', '2026-11-20', '1', NULL, 17, 30)")
-    db.execute("UPDATE animal SET sexo = 'H'")
-    assert ficha(db)["ultima_circunferencia_testicular_cm"] is None
-    assert ficha(db)["fecha_ultima_circunferencia"] is None
-    db.execute("UPDATE animal SET eliminado_en = 'anulado'")
-    assert db.execute(FICHA_SQL).fetchall() == []
+def ficha(r, animal_id):
+    resp = client.get(f"/animales/{animal_id}", headers=r["h"])
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def foto():
+    return {"sha256": hashlib.sha256(os.urandom(32)).hexdigest(),
+            "mime": "image/jpeg", "tamano_bytes": 245_000}
+
+
+def test_cria_sin_pesajes_trae_su_peso_al_nacer(d):
+    r = d["r1"]
+    madre = animal(r)
+    resp = client.post(f"{r['url']}/partos", headers=r["h"], json={
+        "madre_id": madre["id"], "fecha_parto": str(HOY), "metodo_concepcion": "MN",
+        "crias": [{"sexo": "M", "nacio_vivo": True, "peso_nacimiento_kg": 3.4}],
+        "fotos": [foto()]})
+    assert resp.status_code == 201, resp.text
+    f = ficha(r, resp.json()["crias"][0]["cria_id"])
+    assert f["ultimo_peso_kg"] is None
+    assert f["peso_nacimiento_kg"] == 3.4
+    assert f["ultima_circunferencia_testicular_cm"] is None
+    assert f["fecha_ultima_circunferencia"] is None
+
+
+def test_macho_trae_la_ultima_circunferencia_y_su_fecha(d):
+    r = d["r1"]
+    m = macho(r)
+    pesar(r, m["id"], 10, 60, circ=30)
+    pesar(r, m["id"], 5, 62, circ=32)
+    f = ficha(r, m["id"])
+    assert f["ultimo_peso_kg"] == 62
+    assert f["ultima_circunferencia_testicular_cm"] == 32
+    assert f["fecha_ultima_circunferencia"] == str(HOY - timedelta(days=5))
+
+    # Un pesaje más nuevo sin medición cambia el peso, no la circunferencia.
+    pesar(r, m["id"], 1, 64)
+    f = ficha(r, m["id"])
+    assert f["ultimo_peso_kg"] == 64
+    assert f["ultima_circunferencia_testicular_cm"] == 32
+    assert f["fecha_ultima_circunferencia"] == str(HOY - timedelta(days=5))
+
+
+def test_hembra_no_trae_circunferencia(d):
+    r = d["r1"]
+    h = animal(r)
+    pesar(r, h["id"], 3, 45)
+    f = ficha(r, h["id"])
+    assert f["ultimo_peso_kg"] == 45
+    assert f["ultima_circunferencia_testicular_cm"] is None
+    assert f["fecha_ultima_circunferencia"] is None
+
+
+def test_pesaje_anulado_no_se_lee(d):
+    r = d["r1"]
+    m = macho(r)
+    pesar(r, m["id"], 10, 60, circ=30)
+    nuevo = pesar(r, m["id"], 2, 63, circ=33)
+    with como(r["productor_id"]) as conn:
+        conn.execute(text("""UPDATE pesaje SET eliminado_en = now(),
+                                    motivo_eliminacion = 'Captura duplicada (prueba HU-20)'
+                              WHERE id = :p"""), {"p": nuevo["id"]})
+    f = ficha(r, m["id"])
+    assert f["ultimo_peso_kg"] == 60
+    assert f["ultima_circunferencia_testicular_cm"] == 30
+    assert f["fecha_ultima_circunferencia"] == str(HOY - timedelta(days=10))
+
+
+def test_pesaje_con_rancho_ajeno_lo_rechaza_la_bd(d):
+    """RLS + trigger fn_pesaje (OV010) impiden guardarlo; la ficha no lo refleja."""
+    r1, r2 = d["r1"], d["r2"]
+    m = macho(r1)
+    pesar(r1, m["id"], 10, 60, circ=30)
+    with pytest.raises(DBAPIError, match="no pertenece a este rancho"):
+        with como(r1["productor_id"]) as conn:
+            conn.execute(text("""
+                INSERT INTO pesaje (rancho_id, animal_id, fecha, tipo, peso_kg,
+                                    circunferencia_testicular_cm)
+                VALUES (:r, :a, :f, 'control', 70, 40)"""),
+                {"r": r2["rancho_id"], "a": m["id"], "f": HOY - timedelta(days=1)})
+    f = ficha(r1, m["id"])
+    assert f["ultimo_peso_kg"] == 60
+    assert f["ultima_circunferencia_testicular_cm"] == 30
+    assert f["fecha_ultima_circunferencia"] == str(HOY - timedelta(days=10))
+
+
+def test_inventario_trae_los_mismos_campos(d):
+    r = d["r1"]
+    m = macho(r)
+    pesar(r, m["id"], 4, 61, circ=31)
+    resp = client.get(f"{r['url']}/animales", headers=r["h"],
+                      params={"buscar": m["folio"], "tamano": 1000})
+    assert resp.status_code == 200, resp.text
+    items = [a for a in resp.json()["items"] if a["id"] == m["id"]]
+    assert len(items) == 1
+    item = items[0]
+    assert all(c in item for c in CAMPOS)
+    assert item["ultimo_peso_kg"] == 61
+    assert item["ultima_circunferencia_testicular_cm"] == 31
+    assert item["fecha_ultima_circunferencia"] == str(HOY - timedelta(days=4))
+
+
+def test_productor_de_otro_rancho_recibe_404(d):
+    m = macho(d["r1"])
+    assert client.get(f"/animales/{m['id']}", headers=d["r2"]["h"]).status_code == 404
