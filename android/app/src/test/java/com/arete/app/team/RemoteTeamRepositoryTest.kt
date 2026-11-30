@@ -99,9 +99,21 @@ class RemoteTeamRepositoryTest {
         assertEquals(setOf(TeamField.NAME, TeamField.PASSWORD), validateNewMember(NewTeamMember("a".repeat(81), "a@test.com", "x".repeat(129), RanchPermissions())).keys)
     }
     @Test fun workerAndAssociationCannotCallTeamEndpoints() = runBlocking {
-        for (role in listOf("encargado", "asociacion", "unknown")) {
+        for (role in listOf("encargado", "veterinario", "admin", "tecnico", "unknown")) {
             sessions.saveSession(session.copy(ranches = listOf(ranch.copy(role = role))))
             try { repo().loadTeam(); fail() } catch (_: RanchAccessDeniedException) { }
+        }
+        assertTrue(requests.isEmpty())
+    }
+    @Test fun associationAndVeterinarianRolesKeepRanchAccess() = runBlocking {
+        val expected = listOf("admin" to RanchRole.ASSOCIATION, "tecnico" to RanchRole.ASSOCIATION,
+            "veterinario" to RanchRole.WORKER, "encargado" to RanchRole.WORKER)
+        for ((role, ranchRole) in expected) {
+            sessions.saveSession(session.copy(ranches = listOf(ranch.copy(role = role))))
+            val access = repo().currentAccess()
+            assertEquals(ranchRole, access.role)
+            assertTrue(access.allows(RanchAction.READ))
+            assertFalse(access.allows(RanchAction.MANAGE_TEAM))
         }
         assertTrue(requests.isEmpty())
     }
