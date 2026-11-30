@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- HU-39: avisos locales de parto y destete (Android 13+ lo pide al usuario). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -23,6 +24,13 @@
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/animal_photo_paths" />
+        </provider>
+        <provider
+            android:name=".data.local.SabanaFileProvider"
+            android:authorities="${applicationId}.sabanaexports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/sabana_export_paths" />
         </provider>
         <activity
             android:name=".MainActivity"
