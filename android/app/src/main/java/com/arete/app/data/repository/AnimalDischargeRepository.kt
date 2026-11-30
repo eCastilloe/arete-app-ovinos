@@ -21,14 +21,16 @@ class RemoteAnimalDischargeRepository(
     private val api: DischargeApiService,
     private val ranches: suspend () -> List<RanchAccessDto>,
     private val session: suspend () -> AuthSession?,
-    private val today: () -> LocalDate = { LocalDate.now(ZoneId.of("America/Mexico_City")) }
+    private val today: () -> LocalDate = { LocalDate.now(ZoneId.of("America/Mexico_City")) },
+    // HU-14: confirma que el rancho activo sigue siendo el de la pantalla justo antes de enviar.
+    private val beforeWrite: suspend () -> Unit = {}
 ) : AnimalDischargeRepository {
     private suspend fun sessionId(): String = session()?.takeUnless { it.isDemo }?.sessionId
         ?: throw DischargeException("Tu sesión cambió. Vuelve a entrar.", true)
 
     override suspend fun loadDischarge(animalId: String): DischargeContext {
         val identity = sessionId()
-        // main currently exposes its first assigned ranch. HU-14 will supply the active ranch.
+        // HU-14 entrega solo el rancho activo de esta pantalla.
         val ranch = ranches().firstOrNull() ?: throw DischargeException("No tienes un rancho asignado.", true)
         val animal = readAnimal(animalId)
         if (animal.id != animalId || animal.ranchId != ranch.ranchId || animal.isExternal || animal.isDeleted || identity != sessionId())
@@ -50,6 +52,8 @@ class RemoteAnimalDischargeRepository(
         val type = requireNotNull(form.type)
         val request = DischargeRequest(discharge.id, type.code, requireNotNull(parseBirthDate(form.date)).toString(),
             form.cause.trim().ifBlank { null }, form.notes.trim().ifBlank { null })
+        try { beforeWrite() } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { throw DischargeException("El rancho cambió. Vuelve a abrir la ficha.", true) }
         // A timeout may happen after the server committed. Never automatically POST again.
         val response = try { api.discharge(fresh.animal.id, request) }
         catch (e: CancellationException) { throw e }

@@ -33,10 +33,10 @@ class AnimalDischargeNavigationTest {
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("inventory-search").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("inventory-search").performTextReplacement(animal.form.folio)
                 compose.onNodeWithTag("inventory-search").performImeAction()
-                compose.onNodeWithTag("inventory-list").performScrollToNode(hasTestTag("detail-${animal.id}"))
-                compose.onNodeWithTag("detail-${animal.id}").performClick()
+                compose.onNodeWithTag("inventory-list").performScrollToNode(hasTestTag("open-${animal.id}"))
+                compose.onNodeWithTag("open-${animal.id}").performClick()
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("open-discharge").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("open-discharge").performClick()
+                compose.onNodeWithTag("open-discharge").performScrollTo().performClick()
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("discharge-type-SALE").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("discharge-type-SALE").performClick()
                 compose.onNodeWithTag("discharge-review").performScrollTo().performClick()
@@ -48,7 +48,7 @@ class AnimalDischargeNavigationTest {
                 compose.onNodeWithTag("inventory-empty").assertIsDisplayed()
                 compose.onNodeWithTag("inventory-list").performScrollToNode(hasTestTag("show-discharged"))
                 compose.onNodeWithTag("show-discharged").performClick()
-                compose.onNodeWithTag("inventory-list").performScrollToNode(hasTestTag("detail-${animal.id}"))
+                compose.onNodeWithTag("inventory-list").performScrollToNode(hasTestTag("open-${animal.id}"))
                 compose.onNodeWithTag("animal-${animal.id}").assertExists()
                 val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
                 automation.waitForIdle(500, 5000)
@@ -56,10 +56,12 @@ class AnimalDischargeNavigationTest {
                 val folder = File(android.getExternalFilesDir(null), "hu22-evidence").also { it.mkdirs() }
                 File(folder, "inventario-bajas.png").outputStream().use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
                 bitmap.recycle()
-                compose.onNodeWithTag("detail-${animal.id}").performClick()
-                compose.waitUntil(10_000) { compose.onAllNodesWithText("Situación: Vendido").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("open-${animal.id}").performClick()
+                // En la ficha de HU-20 la etiqueta "Situación" y su valor son textos separados.
+                compose.waitUntil(10_000) { compose.onAllNodesWithText("Vendido").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Situación").assertExists()
                 compose.onNodeWithTag("open-discharge").assertDoesNotExist()
-                compose.onNodeWithText("Volver").performClick()
+                compose.onNodeWithTag("detail-back").performClick()
                 compose.onNodeWithText("Inicio").performClick()
                 compose.onNodeWithText("Leer arete").assertIsDisplayed()
             }

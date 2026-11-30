@@ -80,14 +80,17 @@ class AnimalDischargeScreenTest {
         assertEquals(before.animal.lastWeightKg, after.animal.lastWeightKg)
     }
     @Test fun queryOnlyAndAlreadyDischargedDetailHideAction() {
+        // La acción vive en la ficha completa de HU-20.
         val context = runBlocking { repo.loadDischarge("animal-0") }
-        var state by mutableStateOf(DischargeState(loading = false, context = context.copy(canEdit = false)))
-        compose.setContent { AreteTheme { AnimalDetailContent("animal-0", state, {}, {}, {}) } }
+        fun detailState(animal: AnimalRecord, canEdit: Boolean) = AnimalDetailState(loading = false,
+            detail = AnimalDetail(animal, context.ranchName, "Desconocida", "Desconocido", canEdit, true))
+        var state by mutableStateOf(detailState(context.animal, canEdit = false))
+        compose.setContent { AreteTheme { AnimalDetailContent(state, {}, {}, {}, {}, onDischarge = {}) } }
         compose.onNodeWithTag("open-discharge").assertDoesNotExist()
-        compose.runOnIdle { state = state.copy(context = context.copy(animal = context.animal.copy(situation = AnimalSituation.SOLD))) }
+        compose.runOnIdle { state = detailState(context.animal.copy(situation = AnimalSituation.SOLD), canEdit = true) }
         compose.onNodeWithTag("open-discharge").assertDoesNotExist()
-        compose.runOnIdle { state = state.copy(context = context) }
-        compose.onNodeWithTag("open-discharge").assertHeightIsAtLeast(56.dp).assertExists()
+        compose.runOnIdle { state = detailState(context.animal, canEdit = true) }
+        compose.onNodeWithTag("open-discharge").performScrollTo().assertHeightIsAtLeast(56.dp).assertExists()
     }
     @Test fun directRouteWithoutPermissionHasNoSaveControl() {
         open(DemoAnimalRepository(file, { true }, { false }))

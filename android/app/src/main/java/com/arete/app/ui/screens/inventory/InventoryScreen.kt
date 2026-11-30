@@ -38,10 +38,10 @@ import java.util.Locale
 @Composable
 fun InventoryScreen(onHome: () -> Unit, viewModel: InventoryViewModel = viewModel(factory = InventoryViewModel.Factory),
     onAdd: (() -> Unit)? = null, onEdit: ((String) -> Unit)? = null, refreshKey: Long = 0L,
-    onDetail: ((String) -> Unit)? = null, dischargeSaved: Boolean = false) {
+    onOpen: ((String) -> Unit)? = null, dischargeSaved: Boolean = false) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.retry() }
-    InventoryContent(state, viewModel::search, viewModel::selectCategory, viewModel::toggleDischarged, viewModel::retry, onHome, onAdd, onEdit, onDetail, dischargeSaved)
+    InventoryContent(state, viewModel::search, viewModel::selectCategory, viewModel::toggleDischarged, viewModel::retry, onHome, onAdd, onEdit, onOpen, dischargeSaved)
 }
 
 @Composable
@@ -54,7 +54,7 @@ internal fun InventoryContent(
     onHome: () -> Unit,
     onAdd: (() -> Unit)? = null,
     onEdit: ((String) -> Unit)? = null,
-    onDetail: ((String) -> Unit)? = null,
+    onOpen: ((String) -> Unit)? = null,
     dischargeSaved: Boolean = false
 ) {
     val listState = rememberLazyListState()
@@ -189,7 +189,7 @@ internal fun InventoryContent(
                         }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("inventory-empty"))
                     }
                     items(state.animals, key = { it.id }, contentType = { "animal" }) { animal ->
-                        AnimalRow(animal, if (state.canEdit) onEdit else null, onDetail)
+                        AnimalRow(animal, if (state.canEdit) onEdit else null, onOpen)
                     }
                 }
             }
@@ -198,7 +198,7 @@ internal fun InventoryContent(
 }
 
 @Composable
-private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onDetail: ((String) -> Unit)?) {
+private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onOpen: ((String) -> Unit)?) {
     Column(Modifier.fillMaxWidth().testTag("animal-${animal.id}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimalTag(animal, Modifier.width(118.dp))
@@ -214,7 +214,7 @@ private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onDe
             Text("SINIIGA $number", style = MaterialTheme.typography.bodySmall, color = Ink,
                 modifier = Modifier.background(Siniiga, MaterialTheme.shapes.extraSmall).padding(horizontal = 8.dp, vertical = 4.dp))
         }
-        if (onDetail != null) AreteSecondaryButton("Ver ficha · ${animal.folio}", { onDetail(animal.id) }, Modifier.testTag("detail-${animal.id}"))
+        if (onOpen != null) AreteSecondaryButton("Ver ficha · ${animal.folio}", { onOpen(animal.id) }, Modifier.testTag("open-${animal.id}"))
         if (onEdit != null) AreteSecondaryButton("Editar ficha · ${animal.folio}", { onEdit(animal.id) }, Modifier.testTag("edit-${animal.id}"))
         HorizontalDivider(color = Line)
     }
