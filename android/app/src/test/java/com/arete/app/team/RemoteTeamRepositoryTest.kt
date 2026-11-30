@@ -57,6 +57,17 @@ class RemoteTeamRepositoryTest {
         assertFalse(result.isDemo)
         assertEquals(1, refreshCount)
     }
+    @Test fun activeRanchChoosesTeamAndPermissionsOfThatRanch() = runBlocking {
+        val second = RanchAccessDto("r2", "Rancho dos", "productor", "rancho", true, true, true, false)
+        sessions.saveSession(session.copy(ranches = listOf(ranch, second), activeRanchId = "r2"))
+        responseBody = "[${record()}]"
+        assertEquals("r2", repo().currentAccess().ranchId)
+        repo().loadTeam()
+        assertEquals("/ranchos/r2/encargados", requests.single().url.encodedPath)
+        // Si el rancho activo ya no está autorizado, se usa el primero, igual que la cabecera.
+        sessions.saveSession(session.copy(ranches = listOf(ranch, second), activeRanchId = "retirado"))
+        assertEquals("r1", repo().currentAccess().ranchId)
+    }
     @Test fun createSendsOnlyBackendFieldsAndNormalizesEmail() = runBlocking {
         val member = repo().create(input())
         val body = JsonParser.parseString(bodies.single()).asJsonObject

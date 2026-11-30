@@ -8,7 +8,7 @@ import retrofit2.HttpException
 class NoAssignedRanchException : Exception()
 class IncompleteInventoryException : Exception()
 
-/** HU-18: selects the first authorized ranch; multi-ranch selection belongs to HU-14. */
+/** HU-18: el proveedor de HU-14 entrega únicamente el rancho activo autorizado. */
 class RemoteInventoryRepository(
     private val apiService: ApiService,
     private val ranches: suspend () -> List<RanchAccessDto> = {
