@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Generar Sábana · Arete{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('panel_static', path='sabana/form.css') }}">
+<section class="sabana-view">
+  <header>
+    <p class="sabana-eyebrow">Archivo del rancho</p>
+    <h1>Generar Sábana</h1>
+    <p>Elige qué animales incluir en el archivo Excel.</p>
+    {% if export_context %}<p class="sabana-ranch">Viendo el rancho <strong>{{ export_context.ranch_name }}</strong></p>{% endif %}
+  </header>
+  {% if preview %}<p class="sabana-notice">Archivo de prueba · No contiene animales reales ni sustituye la Sábana del rancho.</p>{% endif %}
+  <p id="sabana-offline" class="sabana-notice" role="status"{% if not offline %} hidden{% endif %}>La Sábana se genera en línea; inténtalo cuando tengas internet</p>
+  <p id="sabana-message" class="sabana-error" role="alert"{% if not error %} hidden{% endif %}>{{ error.message if error else '' }}</p>
+  {% if export_context and export_context.can_export %}
+  <form id="sabana-form" action="{{ form_action }}" method="post" data-offline="{{ 'true' if offline else 'false' }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="context_key" value="{{ export_context.form_key }}">
+    <fieldset>
+      <legend>Fecha de nacimiento</legend>
+      <p class="sabana-help" id="sabana-date-help">Deja ambas fechas vacías para incluir todas las fechas de nacimiento.</p>
+      <div class="sabana-dates">
+        <label>Desde<input type="date" name="born_from" value="{{ values.born_from }}" min="0001-01-01" max="9999-12-31" aria-describedby="sabana-date-help"></label>
+        <label>Hasta<input type="date" name="born_to" value="{{ values.born_to }}" min="0001-01-01" max="9999-12-31" aria-describedby="sabana-date-help"></label>
+      </div>
+    </fieldset>
+    <label class="sabana-checkbox"><input type="checkbox" name="include_inactive"{% if values.include_inactive %} checked{% endif %}><span>Incluir bajas (vendidos, muertos, desechos y transferidos)</span></label>
+    <p class="sabana-help">Solo se incluirán animales del rancho indicado arriba. El archivo se genera en línea.</p>
+    <button class="sabana-primary" type="submit" id="sabana-generate"{% if offline %} disabled{% endif %}>{{ 'Descargar archivo de prueba' if preview else 'Generar Sábana' }}</button>
+    <p class="sabana-status" id="sabana-progress" role="status" hidden>Preparando el archivo… Puede tardar un momento.</p>
+  </form>
+  {% endif %}
+  {% if back_url %}<a class="sabana-back" href="{{ back_url }}">Volver al panel</a>{% endif %}
+</section>
+<script src="{{ url_for('panel_static', path='sabana/form.js') }}" defer></script>
+{% endblock %}

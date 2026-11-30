@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -26,10 +28,12 @@ import com.arete.app.ui.components.SexChip
 fun HomeScreen(
     onInventory: () -> Unit = {},
     onAnimalRead: (animalId: String) -> Unit,
+    onSabana: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
 ) {
     val pendingCount by viewModel.pendingCount.collectAsState()
     val readerState by viewModel.readerState.collectAsState()
+    val canExport by viewModel.canExport.collectAsState()
 
     val syncStatus = when (pendingCount) {
         0 -> "Al día"
@@ -50,6 +54,7 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -59,7 +64,7 @@ fun HomeScreen(
                 SexChip(sex = Sex.FEMALE)
                 SexChip(sex = Sex.MALE)
             }
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.padding(top = 24.dp))
 
             val errorState = readerState as? ReaderState.Error
             if (errorState != null) {
@@ -75,6 +80,7 @@ fun HomeScreen(
                 enabled = readerState !is ReaderState.Reading
             )
             AreteSecondaryButton(text = "Ver inventario", onClick = onInventory)
+            if (canExport) AreteSecondaryButton(text = "Generar Sábana", onClick = onSabana)
             AreteSecondaryButton(text = "Cerrar sesión", onClick = viewModel::logout)
         }
     }

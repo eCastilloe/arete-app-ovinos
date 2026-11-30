@@ -25,6 +25,14 @@ import com.arete.app.alerts.NotificationAlertPresenter
 import com.arete.app.alerts.PreferencesShownAlertStore
 import com.arete.app.reader.LectorArete
 import com.arete.app.reader.SimulatedLectorArete
+import com.arete.app.data.remote.ConnectivityMonitor
+import com.arete.app.data.repository.PendingSabanaRepository
+import com.arete.app.data.repository.SabanaRepositoryFactory
+import com.arete.app.data.repository.SabanaAccessException
+import com.arete.app.data.repository.sabanaContext
+import com.arete.app.data.local.SabanaFileStore
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 class AppContainer(context: Context) {
 
@@ -86,4 +94,17 @@ class AppContainer(context: Context) {
         PreferencesShownAlertStore(context),
         alertPresenter
     )
+
+    // HU-49: interfaz lista; la generación real espera el contrato de HU-48.
+    val connectivity = ConnectivityMonitor(context)
+    val sabanaSessionContext = tokenStorage.sessionFlow.map {
+        sabanaContext(it, allowDemo = BuildConfig.DEBUG)?.sessionKey
+    }.distinctUntilChanged()
+    private val pendingSabana = PendingSabanaRepository {
+        sabanaContext(tokenStorage.getSession()) ?: throw SabanaAccessException()
+    }
+    val sabanaRepository = SabanaRepositoryFactory.create(tokenStorage, pendingSabana)
+    val sabanaFileStore = SabanaFileStore(context.applicationContext) {
+        sabanaContext(tokenStorage.getSession(), allowDemo = BuildConfig.DEBUG)
+    }
 }

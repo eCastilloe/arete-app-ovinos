@@ -20,6 +20,7 @@ import com.arete.app.ui.screens.animal.AnimalDetailScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
 import com.arete.app.ui.screens.inventory.InventoryScreen
+import com.arete.app.ui.screens.sabana.SabanaDestination
 
 @Composable
 fun AreteNavHost(isLoggedIn: Boolean?) {
@@ -42,7 +43,8 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onAnimalRead = { animalId ->
                     navController.navigate(AppRoutes.animalDetail(animalId))
                 },
-                onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } }
+                onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } },
+                onSabana = { navController.navigate(AppRoutes.SABANA) { launchSingleTop = true } }
             )
         }
         composable(AppRoutes.INVENTORY) { entry ->
@@ -56,6 +58,9 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 navController.previousBackStackEntry?.savedStateHandle?.set("inventoryRefresh", System.nanoTime())
                 navController.popBackStack()
             })
+        }
+        composable(AppRoutes.SABANA) {
+            SabanaDestination(onBack = { navController.popBackStack() })
         }
         composable(
             route = AppRoutes.ANIMAL_DETAIL,
