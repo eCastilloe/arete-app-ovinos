@@ -101,6 +101,15 @@ class AnimalDischargeTest {
         assertTrue(runCatching { repo.discharge(context, operation) }.isFailure)
         assertEquals(0, writes)
     }
+    @Test fun ranchChangeBeforeSendingPreventsPost() = runBlocking {
+        // HU-14: si el rancho activo cambió desde que se abrió la pantalla, la baja no se envía.
+        var writes = 0
+        val api = object : DischargeApiService { override suspend fun discharge(id: String, body: DischargeRequest): retrofit2.Response<DischargeResponse> { writes++; throw IOException("no debió enviarse") } }
+        val repo = RemoteAnimalDischargeRepository({ record }, api, { listOf(ranch) }, { identity }, { today },
+            beforeWrite = { throw RanchChangedException() })
+        val error = runCatching { repo.discharge(repo.loadDischarge(record.id), operation) }.exceptionOrNull() as DischargeException
+        assertTrue(error.reloadRequired); assertEquals(0, writes)
+    }
     @Test fun timeoutIsAmbiguousAndDoesNotAutomaticallyRepeat() = runBlocking {
         var writes = 0
         val api = object : DischargeApiService { override suspend fun discharge(id: String, body: DischargeRequest): retrofit2.Response<DischargeResponse> { writes++; throw IOException("timeout") } }
