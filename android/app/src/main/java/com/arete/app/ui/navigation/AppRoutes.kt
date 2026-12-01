@@ -8,6 +8,8 @@ object AppRoutes {
     // Ficha del animal (HU-20). La usan el inventario y "Leer arete" (HU-53).
     const val ARG_ANIMAL_ID = "animalId"
     const val ANIMAL_DETAIL = "animal/{$ARG_ANIMAL_ID}"
+    const val GENEALOGY = "animal/{$ARG_ANIMAL_ID}/familia"
+    fun genealogy(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/familia"
     const val ANIMAL_DISCHARGE = "animal/{$ARG_ANIMAL_ID}/baja"
     fun animalDischarge(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/baja"
 

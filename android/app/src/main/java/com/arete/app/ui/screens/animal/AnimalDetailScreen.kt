@@ -31,7 +31,7 @@ import java.util.Locale
 @Composable
 fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) -> Unit,
     refreshKey: Long = 0L, backLabel: String = "Volver al inventario",
-    onDischarge: ((String) -> Unit)? = null,
+    onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
     viewModel: AnimalDetailViewModel = viewModel(factory = AnimalDetailViewModel.Factory)) {
     val state by viewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -41,13 +41,13 @@ fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) 
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.reload() }
-    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge)
+    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge, onGenealogy)
 }
 
 @Composable
 internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, onBack: () -> Unit,
     onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario",
-    onDischarge: ((String) -> Unit)? = null) {
+    onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null) {
     val detail = state.detail
     val scroll = rememberScrollState()
     Scaffold(bottomBar = {
@@ -125,6 +125,9 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                             !animal.isDeleted && !animal.isExternal
                         if (onDischarge != null && canDischarge)
                             AreteSecondaryButton("Dar de baja", { onDischarge(animal.id) }, Modifier.testTag("open-discharge"))
+                        // HU-23: la familia es de consulta; también la ve quien no puede editar.
+                        if (onGenealogy != null)
+                            AreteSecondaryButton("Ver familia", { onGenealogy(animal.id) }, Modifier.testTag("detail-genealogy"))
                     }
                 }
                 AreteSecondaryButton("Ir a Inicio", onHome, Modifier.testTag("detail-home"))
