@@ -23,6 +23,12 @@ OV = {
     "OV010": (403, "No tienes permiso para esta acción"),
 }
 
+# HU-21: mismos códigos que lanza fn_validar_baja, con mensajes de la baja (POST /animales/{id}/baja).
+OV_BAJA = {
+    "OV006": (422, "La fecha de baja no puede ser anterior al nacimiento"),
+    "OV009": (409, "El animal ya fue dado de baja o no está activo"),
+}
+
 
 # Índices únicos → campo del formulario y mensaje (HU-17, CA-05.2)
 UNICOS = {
@@ -52,6 +58,10 @@ async def errores_bd(request, exc):
             "codigo": code,
             "detalle": "Los datos de nacimiento de esta cría están bloqueados; "
                        "solo la Asociación puede corregirlos"})
+    if code in OV_BAJA and request.url.path.endswith("/baja"):
+        # HU-21: fn_validar_baja usa OV006/OV009 con un sentido propio de la baja.
+        status, msg = OV_BAJA[code]
+        return JSONResponse(status_code=status, content={"codigo": code, "detalle": msg})
     if code in OV:
         status, msg = OV[code]
         return JSONResponse(status_code=status, content={"codigo": code, "detalle": msg})

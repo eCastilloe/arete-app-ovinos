@@ -1,15 +1,20 @@
 """HU-21 · Bajas lógicas. Las pruebas marcadas @bd necesitan la rama dev de Neon (.env)."""
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import text
 
+from app.db import engine
+from app.main import app
 from app.schemas.animal import hoy_jalisco
 from app.schemas.baja import BajaCrear
 from tests.utilidades import (
-    bd, client, como, crear_animal, crear_encargado_directo, crear_rancho_con_productor, encabezados,
+    bd, client, como, crear_animal, crear_asociacion_con_tecnico, crear_encargado_directo,
+    crear_rancho_con_productor, encabezados,
 )
 
 AYER = hoy_jalisco() - timedelta(days=1)
@@ -168,7 +173,10 @@ def test_animal_no_activo_responde_ov009(r):
     animal = crear_animal(r["productor_id"], r["rancho_id"])
     assert dar_baja(r, animal).status_code == 201
     segunda = dar_baja(r, animal, tipo="venta")
-    assert segunda.status_code == 409 and segunda.json()["codigo"] == "OV009"
+    assert segunda.status_code == 409
+    assert segunda.json() == {"codigo": "OV009",
+                              "detalle": "El animal ya fue dado de baja o no está activo"}
+    assert estado(r, animal)["situacion"] == "muerto"     # la segunda no cambió nada
 
     vendido = crear_animal(r["productor_id"], r["rancho_id"], situacion="vendido")
     otra = dar_baja(r, vendido)
@@ -179,8 +187,81 @@ def test_animal_no_activo_responde_ov009(r):
 def test_la_fecha_anterior_al_nacimiento_se_rechaza(r):
     animal = crear_animal(r["productor_id"], r["rancho_id"], fecha_nacimiento=AYER - timedelta(days=10))
     resp = dar_baja(r, animal, fecha=str(AYER - timedelta(days=30)))
-    assert resp.status_code == 422 and "nacimiento" in resp.json()["detail"]
+    assert resp.status_code == 422
+    assert resp.json() == {"codigo": "OV006",
+                           "detalle": "La fecha de baja no puede ser anterior al nacimiento"}
     assert estado(r, animal)["situacion"] == "activo"
+
+
+@bd
+def test_fecha_futura_se_rechaza_por_la_api(r):
+    animal = crear_animal(r["productor_id"], r["rancho_id"])
+    resp = dar_baja(r, animal, fecha=str(hoy_jalisco() + timedelta(days=1)))
+    assert resp.status_code == 422, resp.text
+    assert estado(r, animal)["situacion"] == "activo"
+    with como(r["productor_id"]) as conn:
+        assert conn.execute(text("SELECT count(*) FROM baja WHERE animal_id = :a"),
+                            {"a": animal}).scalar_one() == 0
+
+
+@bd
+def test_delete_del_animal_responde_405_y_no_lo_borra(r):  # CA-17.3, RN-07
+    animal = crear_animal(r["productor_id"], r["rancho_id"])
+    resp = client.delete(f"/animales/{animal}", headers=r["h"])
+    assert resp.status_code == 405
+    assert client.delete(f"/animales/{animal}/baja", headers=r["h"]).status_code == 405
+    fila = estado(r, animal)
+    assert fila["situacion"] == "activo" and fila["eliminado_en"] is None
+
+
+def test_ninguna_ruta_de_la_api_expone_delete_de_animales():  # CA-17.3
+    for ruta in app.routes:
+        if "animal" in getattr(ruta, "path", ""):
+            assert "DELETE" not in getattr(ruta, "methods", set()), ruta.path
+
+
+@bd
+def test_asociacion_o_tecnico_puede_dar_de_baja(r):
+    aso = crear_asociacion_con_tecnico("tecnico")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE rancho SET asociacion_id = :a WHERE id = :r"),
+                     {"a": aso["asociacion_id"], "r": r["rancho_id"]})
+    animal = crear_animal(r["productor_id"], r["rancho_id"])
+    resp = dar_baja(r, animal, headers=encabezados(aso["email"]), tipo="desecho")
+    assert resp.status_code == 201, resp.text
+    assert estado(r, animal)["situacion"] == "desecho"
+
+
+@bd
+def test_tecnico_de_otra_asociacion_no_ve_el_animal(r):
+    ajena = crear_asociacion_con_tecnico("tecnico")
+    animal = crear_animal(r["productor_id"], r["rancho_id"])
+    assert dar_baja(r, animal, headers=encabezados(ajena["email"])).status_code == 404
+    assert estado(r, animal)["situacion"] == "activo"
+
+
+@bd
+def test_dos_bajas_simultaneas_una_gana_y_la_otra_da_ov009(r):
+    """Determinista: una baja aún sin COMMIT (otra conexión) retiene al animal mientras la API
+    recibe la segunda. Sin el FOR UPDATE la API chocaría con baja_animal_uq (DUPLICADO)."""
+    animal = crear_animal(r["productor_id"], r["rancho_id"])
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        with como(r["productor_id"]) as conn:
+            conn.execute(text("SELECT id FROM animal WHERE id = :a FOR UPDATE"), {"a": animal})
+            conn.execute(text("""INSERT INTO baja (rancho_id, animal_id, tipo, fecha, causa)
+                                 VALUES (:r, :a, 'muerte', :f, 'Primera')"""),
+                         {"r": r["rancho_id"], "a": animal, "f": AYER})
+            segunda = pool.submit(dar_baja, r, animal, tipo="venta", causa=None)
+            time.sleep(2)
+            assert not segunda.done(), segunda.result().text   # espera a la primera
+        # Al salir del with, la primera hace COMMIT y la segunda continúa.
+        resp = segunda.result(timeout=30)
+    finally:
+        pool.shutdown(wait=True)
+    assert resp.status_code == 409, resp.text
+    assert resp.json() == {"codigo": "OV009", "detalle": "El animal ya fue dado de baja o no está activo"}
+    assert estado(r, animal)["situacion"] == "muerto"
 
 
 @bd
