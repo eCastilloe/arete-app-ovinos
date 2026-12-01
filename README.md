@@ -275,3 +275,9 @@ Para restaurar:
 2. `gpg --decrypt --output arete.dump arete_FECHA.dump.gpg` (pide la contraseña de respaldos; la tienen Emmanuel y Felipe).
 3. Restaura en una rama nueva de Neon, nunca encima de production:
    `pg_restore --no-owner --dbname "<URL de la rama nueva>" arete.dump`
+
+## Ensayo de demo y cierre (HU-58)
+
+- `api/scripts/ensayo_demo.py`: recorre parto con foto → panel de la Asociación → Sábana **contra Render** (rechaza localhost). Por defecto solo lee; `--registrar-parto` crea un parto real.
+- `api/scripts/respaldo_vispera.sh`: dispara el respaldo de HU-06 y descarga el `.dump.gpg` en `respaldos/` (ignorado por git).
+- Guion de la demo, revisión de facturación $0 y plan B: [docs/hu58_demo_y_cierre.md](docs/hu58_demo_y_cierre.md).

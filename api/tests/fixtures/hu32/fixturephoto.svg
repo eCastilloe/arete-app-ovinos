@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" role="img" aria-labelledby="title description">
+  <title id="title">Evidencia simulada</title>
+  <desc id="description">Ilustración de una oveja y dos crías para revisar el panel. No es una fotografía ni evidencia de un parto real.</desc>
+  <rect width="640" height="420" rx="18" fill="#EEF0EA"/>
+  <path d="M0 270 Q160 210 320 270 T640 270 V420 H0Z" fill="#d7e1d5"/>
+  <g stroke="#2D5B4A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M180 247v56m94-56v56"/>
+    <ellipse cx="226" cy="204" rx="85" ry="58" fill="#fffdf5"/>
+    <ellipse cx="306" cy="203" rx="32" ry="42" fill="#4A5550"/>
+    <path d="m301 164-28-14m43 14 23-12"/>
+    <circle cx="317" cy="197" r="4" fill="#EEF0EA" stroke="none"/>
+    <path d="M382 277v30m57-30v30"/>
+    <ellipse cx="406" cy="252" rx="47" ry="32" fill="#fffdf5"/>
+    <ellipse cx="452" cy="251" rx="18" ry="25" fill="#4A5550"/>
+    <path d="M466 317v26m48-26v26"/>
+    <ellipse cx="486" cy="295" rx="40" ry="27" fill="#fffdf5"/>
+    <ellipse cx="525" cy="294" rx="16" ry="22" fill="#4A5550"/>
+  </g>
+  <text x="320" y="59" text-anchor="middle" fill="#17201C" font-family="sans-serif" font-size="30" font-weight="700">Evidencia simulada</text>
+  <text x="320" y="90" text-anchor="middle" fill="#4A5550" font-family="sans-serif" font-size="19">Ilustración de prueba · No es una foto real</text>
+  <text x="320" y="390" text-anchor="middle" fill="#2D5B4A" font-family="sans-serif" font-size="18">HU-32 · Sin registros ni animales reales</text>
+</svg>

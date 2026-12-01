@@ -266,3 +266,9 @@ Razas activas: Dorper, Pelifolk, Pelibuey, Katahdin, Blackbelly, Suffolk, Charol
 - **Pie de cría:** animal vendido para reproducción.
 - **MS / TCO:** materia seca / tal como se ofrece.
 - **AGLOT:** asociación ganadera de Jalisco que participa en el proyecto.
+
+## 15. Avance HU-14 · 28 de noviembre de 2026
+
+La rama `feature/HU-14-rancho-activo`, basada en `main` actualizado, incorpora cabecera y selector Android con búsqueda, selección persistente y recarga del inventario. El cambio invalida navegación, formularios y respuestas de la visita anterior; los permisos siguen viniendo de `/auth/yo` y validándose en el servidor.
+
+Pruebas, instrucciones y límites: [HU-14 · pruebas locales](hu14_pruebas_locales.md). La historia permanece pendiente de una cuenta real con varios ranchos y de la fuente real de avisos HU-37/HU-39. Al integrar HU-20/HU-12 se debe usar este contexto en sus repositorios; no se encadenaron esas ramas a HU-14.

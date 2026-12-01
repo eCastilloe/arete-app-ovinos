@@ -11,11 +11,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 
-/** Exercises the actual routes/factories; HU-20 still owns the complete destination detail. */
+/** Recorre las rutas reales: ficha completa (HU-20) → familia → ficha del familiar → volver. */
 class GenealogyNavigationTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun demoNavigatesChildMotherAndBackUsingTheExistingDetailRoute() {
+    @Test fun demoNavigatesChildMotherAndBackUsingTheCompleteDetail() {
         val container = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as AreteApplication).container
         runBlocking { container.authRepository.saveDemoSession() }
         try {
@@ -23,27 +23,30 @@ class GenealogyNavigationTest {
                 compose.waitUntil(15_000) { compose.onAllNodesWithText("Inicio").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Inicio").performClick()
                 compose.onNodeWithText("Leer arete").performClick()
-                waitText("Ver familia")
-                compose.onNodeWithText("Identificador: ${DemoGenealogyData.MOTHER_ID}").assertExists()
-                compose.onNodeWithText("Ver familia").performClick()
-                waitText("Datos de ejemplo · prueba local")
+                waitText("Arete H-4")
+                openFamily()
                 compose.onNodeWithTag("genealogy-list").performScrollToNode(hasTestTag("genealogy-child-${DemoGenealogyData.CHILD_ID}"))
                 compose.onNodeWithTag("genealogy-child-${DemoGenealogyData.CHILD_ID}").performClick()
-                compose.onNodeWithText("Identificador: ${DemoGenealogyData.CHILD_ID}").assertExists()
-                compose.onNodeWithText("Ver familia").performClick()
-                waitText("Datos de ejemplo · prueba local")
+                waitText("Arete C-1")
+                compose.onNodeWithText("Volver a la familia").assertExists()
+                openFamily()
                 compose.onNodeWithTag("genealogy-list").performScrollToNode(hasTestTag("genealogy-parent-mother"))
                 compose.onNodeWithTag("genealogy-parent-mother").performClick()
-                compose.onNodeWithText("Identificador: ${DemoGenealogyData.MOTHER_ID}").assertExists()
-                compose.onNodeWithText("Volver", substring = false).performClick()
-                compose.onNodeWithTag("genealogy-back").assertExists()
+                waitText("Arete H-4")
+                compose.onNodeWithTag("detail-back").performClick()
                 compose.onNodeWithTag("genealogy-back").performClick()
-                compose.onNodeWithText("Identificador: ${DemoGenealogyData.CHILD_ID}").assertExists()
-                compose.onNodeWithText("Volver", substring = false).performClick()
+                waitText("Arete C-1")
+                compose.onNodeWithTag("detail-back").performClick()
                 compose.onNodeWithTag("genealogy-back").performClick()
-                compose.onNodeWithText("Identificador: ${DemoGenealogyData.MOTHER_ID}").assertExists()
+                waitText("Arete H-4")
+                compose.onNodeWithText("Volver a Inicio").assertExists()
             }
         } finally { runBlocking { container.authRepository.logout() } }
+    }
+
+    private fun openFamily() {
+        compose.onNodeWithTag("detail-genealogy").performScrollTo().performClick()
+        waitText("Datos de ejemplo · prueba local")
     }
 
     private fun waitText(text: String) = compose.waitUntil(15_000) {

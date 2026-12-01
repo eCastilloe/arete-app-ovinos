@@ -1,6 +1,6 @@
 # HU-23 · Familia de un animal
 
-Implementación Android en Kotlin y Jetpack Compose, desde `main` (`95d85f6`).
+Implementación Android en Kotlin y Jetpack Compose, integrada con `main` actual (ficha HU-20, rancho activo HU-14, bajas HU-22).
 Tarjeta: https://trello.com/c/ajmQ5qwt.
 
 ## Alcance
@@ -13,7 +13,7 @@ Tarjeta: https://trello.com/c/ajmQ5qwt.
 - El parentesco registrado sin parto verificable aparece bajo «Crías sin parto vinculado»; no se inventan fechas ni grupos.
 - No se crean ni modifican animales, partos, permisos o tablas.
 
-**Dependencia de HU-20 / PR #17:** la ficha completa sigue fuera de `main`. Este PR añade «Ver familia» a la ficha provisional existente y conserva su ruta, sin copiar la implementación pendiente de HU-20. Tras integrar HU-20 hay que conservar el callback `onGenealogy` y repetir el recorrido desde Inventario y las fichas completas. No se presenta la ficha provisional como una ficha final.
+**Integración con HU-20:** «Ver familia» está en la ficha completa (`AnimalDetailScreen`, callback `onGenealogy`, etiqueta `detail-genealogy`). Se muestra también sin permiso de edición, porque la familia es solo de consulta. Al abrir un familiar, su ficha ofrece «Volver a la familia».
 
 ## Cómo está organizado
 
@@ -22,7 +22,8 @@ Tarjeta: https://trello.com/c/ajmQ5qwt.
 - `Genealogy.kt`: datos que necesita la pantalla, separados de los JSON de red.
 - `GenealogyApiService` y `GenealogyDtos`: consultas y campos ya existentes en HU-24.
 - `RemoteGenealogyRepository`: combina HU-17 y HU-24, recorre las páginas y comprueba identidad/rancho antes de publicar una familia completa.
-- `SessionGenealogyRepository`: descarta la respuesta si cambió el login o el rancho durante la consulta.
+- `SessionGenealogyRepository`: descarta la respuesta si cambió el login, el rancho activo o su visita (`ranchRevision`) durante la consulta.
+- `AppContainer.genealogyRepository`: un getter por pantalla, ligado a `activeRanch.scope()` igual que la ficha.
 - `GenealogyViewModel`: carga, error, reintento e invalidación al cambiar sesión/rancho; una renovación de tokens normal no invalida la vista.
 - `GenealogyScreen`: textos en español, botones de al menos 56 dp, texto de al menos 16 sp, estados vacíos y errores.
 - Factories `debug/release`: solo una sesión demo en debug puede usar los ejemplos. Release siempre usa el repositorio remoto.
@@ -38,7 +39,7 @@ Confirmados en el código de `main` y en el OpenAPI público de Render el 29/11/
 
 No se agregó un endpoint de genealogía. El servidor sigue siendo responsable de autorización y RLS; las comprobaciones del cliente son una protección adicional.
 
-Como Inventario en `main`, esta versión usa el **primer rancho autorizado**. La selección activa de HU-14 sigue pendiente de integración. El acceso multi-rancho no se da por terminado.
+La consulta usa el **rancho activo** de HU-14 (`RanchScope`). Si el usuario cambia de rancho mientras carga, la respuesta se descarta y se informa como acceso perdido. Falta verificar el aislamiento real en el servidor con dos ranchos.
 
 Para un semental se agrupan únicamente crías cuyo `padre_id` lo identifica. La API no permite atribuirle una nacida sin vida sin ficha; esas crías sí aparecen al consultar a la madre. Para historiales grandes, el recorrido de partos puede necesitar muchas consultas; un endpoint agregado futuro requeriría un contrato acordado con el equipo.
 
@@ -67,11 +68,13 @@ Prueba real opcional: `LiveGenealogyTest`, activada con `liveGenealogy=true`, `a
 
 ## Recorrido de ejemplo en API 26 / 2 GB
 
-1. En debug, entrar en modo demo → Inicio → Leer arete. El lector simulado ya existente abre la ficha provisional del ID de ejemplo.
-2. Tocar «Ver familia»: hembra 79, datos de ejemplo, madre desconocida y semental externo sin enlace.
-3. Desplazarse por tres partos: aparecen C-101 activa, C-102 muerta, C-103 vendida, C-104 activa y una nacida sin vida sin ficha.
-4. Abrir C-101 → «Ver familia»: Madre 79 y Semental 312 tienen enlace.
+1. En debug, entrar en modo demo → Inicio → Leer arete. El lector simulado abre la ficha completa de H-4.
+2. Tocar «Ver familia»: hembra H-4, datos de ejemplo, madre desconocida y semental externo sin enlace.
+3. Desplazarse por tres partos: aparecen C-1 activa, BAJA-02 muerto, BAJA-01 vendida, C-2 activo y una nacida sin vida sin ficha.
+4. Abrir C-1 (su ficha ofrece «Volver a la familia») → «Ver familia»: Madre H-4 y Semental 312 tienen enlace.
 5. Abrir cada progenitor y volver: se conserva el recorrido y se usa la misma ruta de ficha.
+
+Los familiares de ejemplo son los mismos animales del inventario demo, por eso cada uno abre su ficha.
 6. Comprobar vacío, errores, letra grande y que «Volver a la ficha» no quede bajo la barra de navegación Android.
 
 Los ejemplos son ficticios y no se escriben en Rancho Demo. La consulta real de un animal sin partos no sustituye el caso de aceptación de tres partos.
@@ -83,7 +86,8 @@ Los ejemplos son ficticios y no se escriben en Rancho Demo. La consulta real de 
 - Lint: 0 errores y 29 advertencias existentes; ninguna apunta a archivos de genealogía.
 - Suite instrumentada ejecutada directamente: `OK (46 tests)`, sin fallos; incluye pruebas optativas omitidas cuando no se activan. Las 7 propias de pantalla/navegación HU-23 se ejecutaron y aprobaron (6 de contenido y 1 del grafo real).
 - `LiveGenealogyTest`: `OK (2 tests)` contra Render, productor y encargado de Rancho Demo. Ambos leen AIR-2253; el encargado tiene `puede_editar=false`. Se verificaron progenitores desconocidos sin enlace y una cría sin parto asociado. Ese animal tiene **0 partos**, por lo que esta consulta real no prueba el caso de tres partos con bajas.
-- Revisión visual manual en el emulador: madre 79 con progenitores desconocido/externo sin botones, grupos de partos con C-102 muerta y C-103 vendida, apertura de C-101 y enlaces a madre 79/semental 312. La ficha de destino sigue siendo la provisional de `main`. Evidencias guardadas fuera del repositorio, sin credenciales.
+- Revisión visual manual en el emulador (29/11/2026, antes de integrar HU-20): agrupación de partos, bajas, progenitores desconocido/externo sin botones y navegación de ida y vuelta. Evidencias guardadas fuera del repositorio, sin credenciales.
+- Tras integrar `main`: la prueba de navegación se adaptó a la ficha completa y los ejemplos al inventario demo; se agregaron pruebas de rancho activo distinto del primero y de cambio de rancho durante la carga. **Hay que volver a correr** la suite unitaria, la instrumentada y lint en el emulador.
 - El runner de Gradle inicialmente informó `BUILD SUCCESSFUL` aunque su instalador falló por APK ya existente. Se sustituyó por instalación `-r` y runner directo; solo este último se cuenta como prueba instrumentada.
 
-Para cerrar la historia: integrar la ficha HU-20, repetir la navegación desde el inventario completo, comprobar tres partos con bajas en datos de prueba del equipo, verificar aislamiento real con dos ranchos, demostrar al Scrum Master, obtener aprobación e integrar el PR. La HU-32 permanece pendiente del equipo.
+Para cerrar la historia: repetir la navegación desde el inventario con la ficha completa, comprobar tres partos con bajas en datos de prueba del equipo, verificar aislamiento real con dos ranchos, demostrar al Scrum Master, obtener aprobación e integrar el PR. La HU-32 permanece pendiente del equipo.

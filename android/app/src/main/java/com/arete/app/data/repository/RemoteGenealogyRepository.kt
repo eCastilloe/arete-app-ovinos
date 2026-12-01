@@ -18,7 +18,7 @@ class RemoteGenealogyRepository(
     private val ranches: suspend () -> List<RanchAccessDto>
 ) : GenealogyRepository {
     override suspend fun load(animalId: String): GenealogySnapshot = try {
-        // Same ranch rule as main's inventory; HU-14 will supply the active selection later.
+        // The active ranch of this visit (HU-14); a change during the read is reported as lost access.
         val ranch = ranches().firstOrNull() ?: throw NoAssignedRanchException()
         complete(ranch.ranchId.isNotBlank() && ranch.name.isNotBlank() && animalId.isNotBlank())
         val source = animalApi.animal(animalId)
@@ -85,6 +85,8 @@ class RemoteGenealogyRepository(
         throw error
     } catch (error: NoAssignedRanchException) {
         throw error
+    } catch (error: RanchChangedException) {
+        throw GenealogyAccessException()
     } catch (error: HttpException) {
         throw error
     } catch (error: IOException) {

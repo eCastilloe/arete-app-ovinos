@@ -91,12 +91,15 @@ class AuthFlowTest {
 
     @Test fun restorationCanRenewThenSaveProfileOnTheRenewedSession() = runBlocking {
         val previous = testSession(accessExpiry = TEST_NOW - 1000).withUser(testUser())
+            .copy(activeRanchId = "ranch-2", ranchRevision = 8)
         sessions.saveSession(previous)
         server.enqueue(json(testResponse("restored")))
         server.enqueue(json(testUser(false)))
         assertTrue(AuthRepository(publicApi, sessions, clock, privateApi()).validateSession().isSuccess)
         assertEquals(testResponse("restored").accessToken, sessions.getSession()?.accessToken)
         assertEquals(previous.sessionId, sessions.getSession()?.sessionId)
+        assertEquals("ranch-2", sessions.getSession()?.activeRanchId)
+        assertEquals(8L, sessions.getSession()?.ranchRevision)
         assertEquals(testUser(false).ranches, sessions.getSession()?.ranches)
     }
 

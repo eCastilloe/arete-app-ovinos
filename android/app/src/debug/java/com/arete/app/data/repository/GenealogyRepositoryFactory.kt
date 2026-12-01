@@ -2,6 +2,7 @@ package com.arete.app.data.repository
 
 import com.arete.app.data.local.TokenStorage
 import com.arete.app.data.model.*
+import com.arete.app.reader.SimulatedLectorArete
 import java.time.LocalDate
 
 /** Debug-only, explicit demo session. No network writes or seed records in a real ranch. */
@@ -15,17 +16,18 @@ object GenealogyRepositoryFactory {
 }
 
 object DemoGenealogyData {
-    // The existing simulated tag reader opens this ID.
-    const val MOTHER_ID = "00000000-0000-4000-8000-000000000001"
-    const val FATHER_ID = "00000000-0000-4000-8000-000000000002"
-    const val CHILD_ID = "00000000-0000-4000-8000-000000000003"
-    private val mother = GenealogyAnimal(MOTHER_ID, "79", AnimalSex.FEMALE, AnimalSituation.ACTIVE)
+    // Mismos animales que el inventario demo (DemoInventoryData) para que cada familiar abra su ficha HU-20.
+    // La madre es H-4, el id que abre el lector simulado (HU-53).
+    const val MOTHER_ID = SimulatedLectorArete.TEST_ANIMAL_ID
+    const val FATHER_ID = "animal-10000"
+    const val CHILD_ID = "animal-20000"
+    private val mother = GenealogyAnimal(MOTHER_ID, "H-4", AnimalSex.FEMALE, AnimalSituation.ACTIVE)
     private val father = GenealogyAnimal(FATHER_ID, "312", AnimalSex.MALE, AnimalSituation.ACTIVE)
     private val animals = listOf(mother, father,
-        GenealogyAnimal(CHILD_ID, "C-101", AnimalSex.FEMALE, AnimalSituation.ACTIVE),
-        GenealogyAnimal("00000000-0000-4000-8000-000000000004", "C-102", AnimalSex.MALE, AnimalSituation.DEAD),
-        GenealogyAnimal("00000000-0000-4000-8000-000000000005", "C-103", AnimalSex.FEMALE, AnimalSituation.SOLD),
-        GenealogyAnimal("00000000-0000-4000-8000-000000000006", "C-104", AnimalSex.MALE, AnimalSituation.ACTIVE))
+        GenealogyAnimal(CHILD_ID, "C-1", AnimalSex.FEMALE, AnimalSituation.ACTIVE),
+        GenealogyAnimal("animal-30001", "BAJA-02", AnimalSex.MALE, AnimalSituation.DEAD),
+        GenealogyAnimal("animal-30000", "BAJA-01", AnimalSex.FEMALE, AnimalSituation.SOLD),
+        GenealogyAnimal("animal-20001", "C-2", AnimalSex.MALE, AnimalSituation.ACTIVE))
     private val births = listOf(
         GenealogyBirth("parto-ejemplo-3", LocalDate.of(2026, 11, 15), listOf(
             GenealogyChild("3-1", animals[2], AnimalSex.FEMALE, true, 1),

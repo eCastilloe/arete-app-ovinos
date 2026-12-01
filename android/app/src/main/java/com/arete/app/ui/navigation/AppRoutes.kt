@@ -2,16 +2,19 @@ package com.arete.app.ui.navigation
 
 object AppRoutes {
     const val LOGIN = "login"
+    const val TEAM = "team"
     const val HOME = "home"
     const val INVENTORY = "inventory"
-    // Provisional (HU-53). HU-19 conserva esta ruta para la ficha real.
+    // Ficha del animal (HU-20). La usan el inventario y "Leer arete" (HU-53).
     const val ARG_ANIMAL_ID = "animalId"
     const val ANIMAL_DETAIL = "animal/{$ARG_ANIMAL_ID}"
     const val GENEALOGY = "animal/{$ARG_ANIMAL_ID}/familia"
     fun genealogy(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/familia"
+    const val ANIMAL_DISCHARGE = "animal/{$ARG_ANIMAL_ID}/baja"
+    fun animalDischarge(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/baja"
 
     const val ANIMAL_EDITOR = "animal-editor?animalId={animalId}"
     fun animalEditor(animalId: String = ""): String = "animal-editor?animalId=${android.net.Uri.encode(animalId)}"
 
-    fun animalDetail(animalId: String): String = "animal/$animalId"
+    fun animalDetail(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}"
 }
