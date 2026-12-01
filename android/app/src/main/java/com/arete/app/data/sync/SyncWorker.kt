@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.arete.app.AreteApplication
 import com.arete.app.data.repository.SyncOutcome
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /** Envía la cola offline (HU-42). Solo arranca cuando el celular tiene red. */
@@ -20,6 +21,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             SyncOutcome.DONE, SyncOutcome.STOPPED -> Result.success()
             SyncOutcome.RETRY -> Result.retry()
         }
+    } catch (e: CancellationException) {
+        throw e                 // WorkManager detuvo el trabajo; lo volverá a programar él
     } catch (_: Exception) {
         Result.retry()
     }

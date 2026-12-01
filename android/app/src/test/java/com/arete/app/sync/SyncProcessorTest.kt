@@ -7,8 +7,10 @@ import com.arete.app.data.local.entity.PendingOperationEntity.Companion.STATUS_S
 import com.arete.app.data.remote.SyncApiService
 import com.arete.app.data.repository.SyncOutcome
 import com.arete.app.data.repository.SyncProcessor
+import com.arete.app.data.repository.SyncRepository
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -126,12 +128,27 @@ class SyncProcessorTest {
         assertEquals(STATUS_PENDING, dao.byOp("op-1").status)
     }
 
-    @Test fun invalidBatchIsRejectedSoItDoesNotBlockTheQueue() = runBlocking {
-        dao.insert(pending("bad"))
-        server.enqueue(MockResponse().setResponseCode(422).setBody("{\"detail\":[]}"))
+    @Test fun invalidOperationIsRejectedAndTheRestOfTheBatchIsResent() = runBlocking {
+        dao.insert(pending("ok")); dao.insert(pending("bad"))
+        server.enqueue(MockResponse().setResponseCode(422).setBody(
+            "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"operaciones\",1,\"capturado_en\"],\"msg\":\"Field required\"}]}"))
+        server.enqueue(results(result("ok", "aplicada", version = 1)))
+
         assertEquals(SyncOutcome.DONE, processor.run())
+
         assertEquals(STATUS_REJECTED, dao.byOp("bad").status)
-        assertEquals("LOTE_INVALIDO", dao.byOp("bad").resultCode)
+        assertEquals(SyncProcessor.INVALID_CODE, dao.byOp("bad").resultCode)
+        assertEquals(STATUS_SYNCED, dao.byOp("ok").status)
+        assertEquals(listOf("ok", "bad"), sentOperations().map { it["op_id"].asString })
+        assertEquals(listOf("ok"), sentOperations().map { it["op_id"].asString })
+    }
+
+    @Test fun invalidBatchWithoutAnOperationIndexKeepsEverythingPending() = runBlocking {
+        dao.insert(pending("op-1"))
+        server.enqueue(MockResponse().setResponseCode(422).setBody(
+            "{\"detail\":[{\"type\":\"string_too_long\",\"loc\":[\"body\",\"modelo\"],\"msg\":\"too long\"}]}"))
+        assertEquals(SyncOutcome.RETRY, processor.run())
+        assertEquals(STATUS_PENDING, dao.byOp("op-1").status)
     }
 
     @Test fun unsupportedEntityStaysPendingButTheRestOfTheBatchIsSaved() = runBlocking {
@@ -170,5 +187,11 @@ class SyncProcessorTest {
         dao.insert(pending("other", userId = "user-2"))
         assertEquals(SyncOutcome.DONE, processor.run())
         assertEquals(0, server.requestCount)
+    }
+
+    @Test fun pendingCountOnlyIncludesTheSignedInUser() = runBlocking {
+        dao.insert(pending("mine")); dao.insert(pending("other", userId = "user-2"))
+        assertEquals(1, SyncRepository(dao, userSessions()).pendingCount.first())
+        assertEquals(0, SyncRepository(dao, userSessions(demo = true)).pendingCount.first())
     }
 }

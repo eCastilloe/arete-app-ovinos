@@ -51,11 +51,14 @@ fun AnimalEditorScreen(onBack: () -> Unit, onSaved: (String) -> Unit,
     }
     LaunchedEffect(state.savedId) { state.savedId?.let(onSaved) }
     // Sin señal el guardado queda en el celular; se avisa antes de regresar.
-    state.queuedOfflineId?.let { id ->
-        AlertDialog(onDismissRequest = { onSaved(id) }, containerColor = Paper, modifier = Modifier.testTag("saved-offline"),
+    // Un doble toque (o tocar y cerrar) no debe regresar dos pantallas.
+    var offlineClosed by remember { mutableStateOf(false) }
+    state.queuedOfflineId?.takeUnless { offlineClosed }?.let { id ->
+        val close: () -> Unit = { if (!offlineClosed) { offlineClosed = true; onSaved(id) } }
+        AlertDialog(onDismissRequest = close, containerColor = Paper, modifier = Modifier.testTag("saved-offline"),
             title = { Text("Guardado en el celular") },
             text = { Text("No hay señal. La ficha se enviará sola cuando el celular tenga conexión.") },
-            confirmButton = { TextButton(onClick = { onSaved(id) }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Entendido") } })
+            confirmButton = { TextButton(onClick = close, modifier = Modifier.heightIn(min = 56.dp)) { Text("Entendido") } })
     }
     AnimalEditorContent(state, viewModel::change, viewModel::sex, viewModel::step, viewModel::save, viewModel::load, onBack,
         onChoosePhoto = { runCatching { picker.launch(arrayOf("image/*")) }.onFailure { viewModel.photoError() } },

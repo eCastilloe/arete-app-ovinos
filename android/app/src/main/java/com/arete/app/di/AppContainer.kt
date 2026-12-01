@@ -100,7 +100,7 @@ class AppContainer(private val context: Context) {
     val apiService = createService(authenticatedClient, ApiService::class.java)
     val authRepository = AuthRepository(authApi, tokenStorage, authenticatedApi = apiService)
     val activeRanch = ActiveRanchRepository(tokenStorage, { authRepository.validateSession().getOrThrow() })
-    val syncRepository = SyncRepository(database.pendingOperationDao())
+    val syncRepository = SyncRepository(database.pendingOperationDao(), tokenStorage)
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val remoteTeamRepository = RemoteTeamRepository(
         createService(authenticatedClient, TeamApiService::class.java), tokenStorage,
@@ -117,7 +117,7 @@ class AppContainer(private val context: Context) {
     val offlineQueue = OfflineQueue(database.pendingOperationDao(), tokenStorage, { SyncScheduler.request(context) })
     val syncProcessor = SyncProcessor(database.pendingOperationDao(),
         createService(authenticatedClient, SyncApiService::class.java, SyncApiService.converterFactory()),
-        tokenStorage, deviceIdStore::get, Build.MODEL, BuildConfig.VERSION_NAME)
+        tokenStorage, deviceIdStore::get, Build.MODEL.take(80), BuildConfig.VERSION_NAME.take(20))  // límites de HU-41
     // Cada ViewModel recibe su propio contexto; un formulario anterior no cambia de destino.
     val animalEditorRepository get(): AnimalEditorRepository {
         val scope = activeRanch.scope()

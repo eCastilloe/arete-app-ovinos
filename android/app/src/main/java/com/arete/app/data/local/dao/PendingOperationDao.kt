@@ -16,8 +16,9 @@ interface PendingOperationDao {
     @Query("SELECT * FROM pending_operations WHERE status = 'pending' AND userId = :userId ORDER BY sequence ASC LIMIT :limit")
     suspend fun nextBatch(userId: String, limit: Int): List<PendingOperationEntity>
 
-    @Query("SELECT COUNT(*) FROM pending_operations WHERE status = 'pending'")
-    fun observePendingCount(): Flow<Int>
+    /** Pendientes del usuario: en un celular compartido cada sesión ve solo su propia cola. */
+    @Query("SELECT COUNT(*) FROM pending_operations WHERE status = 'pending' AND userId = :userId")
+    fun observePendingCount(userId: String): Flow<Int>
 
     @Query("""UPDATE pending_operations
                  SET status = :status, resultCode = :code, resultDetail = :detail, serverVersion = :version

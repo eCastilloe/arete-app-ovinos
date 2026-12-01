@@ -18,7 +18,8 @@ class MemoryPendingOperations : PendingOperationDao {
     override suspend fun nextBatch(userId: String, limit: Int) = rows.value
         .filter { it.status == PendingOperationEntity.STATUS_PENDING && it.userId == userId }
         .sortedBy { it.sequence }.take(limit)
-    override fun observePendingCount(): Flow<Int> = rows.map { list -> list.count { it.status == PendingOperationEntity.STATUS_PENDING } }
+    override fun observePendingCount(userId: String): Flow<Int> =
+        rows.map { list -> list.count { it.status == PendingOperationEntity.STATUS_PENDING && it.userId == userId } }
     override suspend fun saveResult(opId: String, status: String, code: String?, detail: String?, version: Int?) {
         rows.value = rows.value.map { if (it.opId == opId) it.copy(status = status, resultCode = code, resultDetail = detail, serverVersion = version) else it }
     }

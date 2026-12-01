@@ -46,10 +46,13 @@ class SyncProcessor(
             when {
                 // El dispositivo de este usuario fue revocado: la cola se conserva intacta.
                 response.code() == 403 -> return SyncOutcome.STOPPED
-                // El lote completo es inválido: es un error de la app, no de la señal.
+                // Solo se rechazan las operaciones que el servidor señala; el resto se reenvía.
+                // Si el error no apunta a ninguna (p. ej. dispositivo_id), nada se pierde: se espera.
                 response.code() == 422 -> {
-                    batch.forEach { dao.saveResult(it.opId, PendingOperationEntity.STATUS_REJECTED,
-                        "LOTE_INVALIDO", "El servidor no aceptó el formato de esta captura.", null) }
+                    val invalid = invalidIndexes(response.errorBody()?.string()).mapNotNull(batch::getOrNull)
+                    if (invalid.isEmpty()) return SyncOutcome.RETRY
+                    invalid.forEach { dao.saveResult(it.opId, PendingOperationEntity.STATUS_REJECTED,
+                        INVALID_CODE, "El servidor no aceptó el formato de esta captura.", null) }
                     continue
                 }
                 !response.isSuccessful -> return SyncOutcome.RETRY   // 401, 5xx, Render despertando…
@@ -83,8 +86,18 @@ class SyncProcessor(
         capturedAt = operation.capturedAt, payload = JsonParser.parseString(operation.payload)
     )
 
+    /** Índices de "operaciones" que señala un 422 de FastAPI: loc = ["body", "operaciones", i, ...]. */
+    private fun invalidIndexes(errorBody: String?): Set<Int> = runCatching {
+        JsonParser.parseString(errorBody).asJsonObject.getAsJsonArray("detail").mapNotNull { error ->
+            val loc = error.asJsonObject.getAsJsonArray("loc") ?: return@mapNotNull null
+            if (loc.size() < 3 || loc[0].asString != "body" || loc[1].asString != "operaciones") return@mapNotNull null
+            loc[2].takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+        }.toSet()
+    }.getOrDefault(emptySet())
+
     companion object {
         const val BATCH_SIZE = 100   // máximo de HU-41
+        const val INVALID_CODE = "DATOS_INVALIDOS"
         // ENTIDAD_NO_SOPORTADA: la API todavía no existe (bajas, eventos). ERROR_BD: falla temporal.
         val RETRYABLE_CODES = setOf("ENTIDAD_NO_SOPORTADA", "ERROR_BD")
     }
