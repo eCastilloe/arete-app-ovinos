@@ -137,6 +137,20 @@ def _desde_http(conn, op: Operacion, e: HTTPException):
     return "rechazada", CODIGO_HTTP.get(e.status_code, "REGLA_NEGOCIO"), e.detail, None
 
 
+def _guardada(conn, op_id: UUID) -> ResultadoOperacion | None:
+    """Resultado ya guardado en operacion_sync para ese op_id (repetida=True), o None."""
+    previa = conn.execute(text("""
+        SELECT entidad, entidad_id, estado, resultado FROM operacion_sync WHERE id = :id"""),
+        {"id": op_id}).mappings().first()
+    if previa is None:
+        return None
+    resultado = previa["resultado"] or {}
+    return ResultadoOperacion(
+        op_id=op_id, entidad=previa["entidad"], entidad_id=previa["entidad_id"],
+        estado=previa["estado"], codigo=resultado.get("codigo"),
+        detalle=resultado.get("detalle"), version=resultado.get("version"), repetida=True)
+
+
 def _procesar(conn, op: Operacion, dispositivo_id: UUID) -> ResultadoOperacion:
     base = {"op_id": op.op_id, "entidad": op.entidad, "entidad_id": op.entidad_id}
 
@@ -148,15 +162,9 @@ def _procesar(conn, op: Operacion, dispositivo_id: UUID) -> ResultadoOperacion:
 
     # 2. Idempotencia (CA-14.3). Se consulta antes de insertar: un choque de PK abortaría
     #    la transacción completa del lote.
-    previa = conn.execute(text("""
-        SELECT entidad, entidad_id, estado, resultado FROM operacion_sync WHERE id = :id"""),
-        {"id": op.op_id}).mappings().first()
+    previa = _guardada(conn, op.op_id)
     if previa:
-        resultado = previa["resultado"] or {}
-        return ResultadoOperacion(
-            op_id=op.op_id, entidad=previa["entidad"], entidad_id=previa["entidad_id"],
-            estado=previa["estado"], codigo=resultado.get("codigo"),
-            detalle=resultado.get("detalle"), version=resultado.get("version"), repetida=True)
+        return previa
 
     # 3. Sin guardar en operacion_sync: el celular reintenta con el mismo op_id cuando exista la API.
     if op.entidad in NO_SOPORTADAS:
@@ -184,20 +192,31 @@ def _procesar(conn, op: Operacion, dispositivo_id: UUID) -> ResultadoOperacion:
     except DBAPIError as e:
         estado, (codigo, detalle) = "rechazada", traducir_bd(e)
 
+    # Falla pasajera (deadlock, lock timeout…): no es definitiva, así que no se guarda y el
+    # celular puede reintentar con el mismo op_id.
+    if codigo == "ERROR_BD":
+        return ResultadoOperacion(**base, estado=estado, codigo=codigo, detalle=detalle)
+
     # 5. Bitácora de la operación: un reintento futuro responde esto mismo.
     resultado = {"codigo": codigo, "detalle": detalle, "version": version}
-    conn.execute(text("""
+    guardo = conn.execute(text("""
         INSERT INTO operacion_sync (id, dispositivo_id, usuario_id, rancho_id, entidad, entidad_id,
                                     tipo, version_base, payload, capturado_en, estado, resultado,
                                     aplicada_en)
         VALUES (:id, :disp, fn_usuario_actual(), :r, :entidad, :entidad_id,
                 :tipo, :version_base, CAST(:payload AS jsonb), :capturado_en, :estado,
                 CAST(:resultado AS jsonb), CASE WHEN :estado = 'aplicada' THEN now() END)
-        ON CONFLICT (id) DO NOTHING"""),
+        ON CONFLICT (id) DO NOTHING
+        RETURNING id"""),
         {"id": op.op_id, "disp": dispositivo_id, "r": op.rancho_id, "entidad": op.entidad,
          "entidad_id": op.entidad_id, "tipo": op.tipo, "version_base": op.version_base,
          "payload": json.dumps(jsonable_encoder(op.payload)), "capturado_en": op.capturado_en,
-         "estado": estado, "resultado": json.dumps(jsonable_encoder(resultado))})
+         "estado": estado, "resultado": json.dumps(jsonable_encoder(resultado))}).scalar()
+    if guardo is None:
+        # Otra petición con el mismo op_id (reintento que llegó mientras la primera seguía
+        # corriendo) guardó su resultado antes. Este intento seguramente chocó con su registro
+        # (DUPLICADO): lo que vale es lo que ella guardó.
+        return _guardada(conn, op.op_id)
     return ResultadoOperacion(**base, estado=estado, codigo=codigo, detalle=detalle, version=version)
 
 
@@ -205,13 +224,20 @@ def _registrar_dispositivo(conn, datos: PushEntrada) -> None:
     disp = conn.execute(text("SELECT usuario_id, revocado FROM dispositivo WHERE id = :id"),
                         {"id": datos.dispositivo_id}).mappings().first()
     if disp is None:
-        conn.execute(text("""
+        # ON CONFLICT: dos primeros push simultáneos del mismo celular no chocan con la PK.
+        nuevo = conn.execute(text("""
             INSERT INTO dispositivo (id, usuario_id, modelo, version_app)
-            VALUES (:id, fn_usuario_actual(), :modelo, :version_app)"""),
-            {"id": datos.dispositivo_id, "modelo": datos.modelo, "version_app": datos.version_app})
-        return
+            VALUES (:id, fn_usuario_actual(), :modelo, :version_app)
+            ON CONFLICT (id) DO NOTHING
+            RETURNING id"""),
+            {"id": datos.dispositivo_id, "modelo": datos.modelo,
+             "version_app": datos.version_app}).scalar()
+        if nuevo is not None:
+            return
+        disp = conn.execute(text("SELECT usuario_id, revocado FROM dispositivo WHERE id = :id"),
+                            {"id": datos.dispositivo_id}).mappings().first()
     usuario = conn.execute(text("SELECT fn_usuario_actual()")).scalar()
-    if disp["usuario_id"] != usuario or disp["revocado"]:
+    if disp is None or disp["usuario_id"] != usuario or disp["revocado"]:
         raise HTTPException(403, "Este dispositivo no está autorizado para sincronizar")
 
 

@@ -1,14 +1,20 @@
 """HU-41 · Sincronización idempotente (push/pull). Las pruebas @bd necesitan la rama dev de Neon (.env)."""
 import hashlib
 import os
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
+from app.db import engine
 from app.main import app
+from app.routers import sync as sync_router
 from app.schemas.animal import hoy_jalisco
 from app.schemas.sync import Operacion, PushEntrada
 from tests.utilidades import (
@@ -144,6 +150,70 @@ def test_reenviar_el_mismo_lote_no_duplica(r):  # CA-14.3
 
     assert contar(r, "SELECT count(*) FROM pesaje WHERE id = :id", id=o["entidad_id"]) == 1
     assert contar(r, "SELECT count(*) FROM operacion_sync WHERE id = :id", id=o["op_id"]) == 1
+
+
+def push_directo(r, datos):
+    """Push con su propia conexión, como una petición aparte (COMMIT al terminar)."""
+    with como(r["productor_id"]) as conn:
+        return sync_router.push(datos, conn)["resultados"][0]
+
+
+def esperar_bloqueo(segunda, segundos=30):
+    """Espera a que otra sesión quede esperando un candado (la segunda petición ya leyó
+    operacion_sync y choca con el registro sin COMMIT de la primera)."""
+    limite = time.monotonic() + segundos
+    with engine.connect() as conn:
+        while time.monotonic() < limite:
+            assert not segunda.done(), segunda.result()
+            consulta = conn.execute(text("""
+                SELECT query FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock' AND usename = current_user
+                   AND pid <> pg_backend_pid()""")).scalar()
+            if consulta:
+                return consulta
+            time.sleep(0.2)
+    pytest.fail("La segunda petición nunca quedó esperando el candado")
+
+
+@bd
+def test_reintento_simultaneo_responde_lo_que_guardo_la_primera(r):
+    # Render tarda en despertar, la app corta a los 60 s y reenvía el lote mientras la
+    # primera petición sigue corriendo: la segunda no debe responder DUPLICADO.
+    animal = crear_animal(r["productor_id"], r["rancho_id"])
+    assert push(r, op(r["rancho_id"], "pesaje", pesaje(animal))).status_code == 200  # registra el celular
+    o = op(r["rancho_id"], "pesaje", pesaje(animal, peso_kg=33.0))
+    datos = PushEntrada(dispositivo_id=r["disp"], operaciones=[o])
+
+    with ThreadPoolExecutor(1) as hilo:
+        with como(r["productor_id"]) as primera:         # COMMIT al salir del with
+            res1 = sync_router._procesar(primera, datos.operaciones[0], datos.dispositivo_id)
+            segunda = hilo.submit(push_directo, r, datos)
+            esperar_bloqueo(segunda)
+        res2 = segunda.result(timeout=30)
+
+    assert (res1.estado, res1.repetida) == ("aplicada", False)
+    assert (res2.estado, res2.codigo, res2.repetida) == ("aplicada", None, True)
+    assert res2.version == res1.version
+    assert contar(r, "SELECT count(*) FROM pesaje WHERE id = :id", id=o["entidad_id"]) == 1
+    assert operacion_guardada(r, o["op_id"])["estado"] == "aplicada"
+
+
+@bd
+def test_error_bd_no_se_guarda_y_se_puede_reintentar(r, monkeypatch):
+    animal = crear_animal(r["productor_id"], r["rancho_id"])
+    o = op(r["rancho_id"], "pesaje", pesaje(animal))
+
+    def deadlock(conn, op):
+        raise DBAPIError("INSERT …", {}, SimpleNamespace(sqlstate="40P01", pgcode="40P01"))
+
+    with monkeypatch.context() as m:
+        m.setattr(sync_router, "_aplicar", deadlock)
+        [res] = resultados(push(r, o))
+    assert (res["estado"], res["codigo"]) == ("rechazada", "ERROR_BD")
+    assert operacion_guardada(r, o["op_id"]) is None
+
+    [reintento] = resultados(push(r, o))                 # mismo op_id
+    assert (reintento["estado"], reintento["repetida"]) == ("aplicada", False)
 
 
 @bd

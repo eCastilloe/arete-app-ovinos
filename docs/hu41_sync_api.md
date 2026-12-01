@@ -31,7 +31,10 @@ Cada operación se procesa **en el orden del lote**:
 4. **Aplicar** dentro de un *savepoint* con los mismos handlers que la API en línea
    (permisos, reglas de negocio y triggers OVxxx idénticos). Si falla, solo se deshace
    esa operación; las demás del lote siguen.
-5. **Guardar** el resultado en `operacion_sync` (`aplicada`, `rechazada` o `conflicto`).
+5. **Guardar** el resultado en `operacion_sync` (`aplicada`, `rechazada` o `conflicto`),
+   salvo `ERROR_BD`, que es pasajero y no se guarda. Si otra petición con el mismo `op_id`
+   lo guardó primero (reintento que llegó mientras la primera seguía corriendo), se
+   responde lo que ella guardó con `repetida: true`.
 
 El dispositivo se registra solo en su primer push. Si `dispositivo_id` ya pertenece a
 otro usuario o está revocado, todo el lote responde **403** `"Este dispositivo no está
@@ -178,7 +181,7 @@ Los bytes de la foto se suben después con el `id` de la foto (HU-05).
 | `OV001` | Editar o borrar un parto: está bloqueado | Sí |
 | `OV002` | Parto de un mes cerrado fuera de la gracia (CA-14.4) | Sí |
 | `OV003`–`OV010` | Otras reglas de los triggers (crías, foto, madre…) | Sí |
-| `ERROR_BD` | Falla inesperada de la BD | Sí |
+| `ERROR_BD` | Falla pasajera de la BD (deadlock, tiempo de espera de un candado…) | No: reintentar con el mismo `op_id` |
 
 Un `op_id` guardado como `rechazada` o `conflicto` **no** se vuelve a aplicar: el
 reintento devuelve el mismo resultado. Para corregir hay que generar una operación nueva.
@@ -195,7 +198,7 @@ reintento devuelve el mismo resultado. Para corregir hay que generar una operaci
 - **Pull con traslape**: `desde = último_seq − 200` para no perder filas cuyo `seq_sync`
   se asignó antes pero se confirmó después. Upsert por `id`, aceptando solo versiones
   mayores. Si `hay_mas` es true, pedir otra vez con `desde = hasta`.
-- **`ENTIDAD_NO_SOPORTADA` se puede reintentar** después con el mismo `op_id`.
+- **`ENTIDAD_NO_SOPORTADA` y `ERROR_BD` se pueden reintentar** con el mismo `op_id`.
 - Un error de validación del lote completo (lote vacío, más de 100, entidad desconocida,
   fecha sin zona) responde **422** y no se aplica ninguna operación.
 
@@ -215,10 +218,11 @@ Desde `api/`:
 ```sh
 python -m pytest tests/test_hu41_sync.py -q   # sin BD: 8 pruebas de esquema y rutas
 set -a; source .env; set +a                     # rama dev de Neon, nunca producción
-python -m pytest tests/test_hu41_sync.py -q   # 24 pruebas, 16 contra la BD
+python -m pytest tests/test_hu41_sync.py -q   # 26 pruebas, 18 contra la BD
 ```
 
-Las pruebas con BD cubren: reenvío sin duplicar (CA-14.3), parto agregado con crías y
+Las pruebas con BD cubren: reenvío sin duplicar (CA-14.3), reenvío simultáneo con
+dos conexiones, `ERROR_BD` sin guardar y reintentable, parto agregado con crías y
 foto, dos partos en el mismo lote, OV002 fuera de la gracia (CA-14.4), lote mixto,
 conflicto de versión, OV001, entidad no soportada, aislamiento entre ranchos, permisos
 del encargado, dispositivo ajeno, pull con eliminadas lógicas, pull paginado de 500 e
