@@ -16,7 +16,8 @@ class RemoteAnimalEditorRepository(
     private val api: AnimalApiService,
     private val ranches: suspend () -> List<RanchAccessDto>,
     private val readPhoto: (String, String) -> String? = { _, _ -> null },
-    private val savePhoto: (String, String, String?) -> Unit = { _, _, _ -> }
+    private val savePhoto: (String, String, String?) -> Unit = { _, _, _ -> },
+    private val beforeWrite: suspend () -> Unit = {}
 ) : AnimalEditorRepository {
     override suspend fun loadEditor(animalId: String?): AnimalEditorContext {
         val ranch = ranches().firstOrNull() ?: throw NoAssignedRanchException()
@@ -50,6 +51,7 @@ class RemoteAnimalEditorRepository(
         val errors = validateAnimalForm(form, context, LocalDate.now(ZoneId.of("America/Mexico_City")))
         if (errors.isNotEmpty()) throw AnimalValidationException(errors)
         val body = form.apiBody(context.breedIds.getValue(form.breed), expectedVersion)
+        beforeWrite()
         val response = if (animalId == null) api.create(context.ranchId, body) else api.update(animalId, body)
         val result = response.animalOrThrow().toRecord()
         check(result.ranchId == context.ranchId && result.id == (animalId ?: form.clientId))

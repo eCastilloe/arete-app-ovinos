@@ -16,7 +16,10 @@ data class AuthSession(
     val userId: String? = null,
     val ranches: List<RanchAccessDto> = emptyList(),
     // Identifica un inicio de sesión, incluso cuando cambian sus tokens.
-    val sessionId: String = UUID.randomUUID().toString()
+    val sessionId: String = UUID.randomUUID().toString(),
+    val activeRanchId: String? = null,
+    // Cambia incluso al volver A → B → A: descarta respuestas de la primera visita.
+    val ranchRevision: Long = 0
 ) {
     override fun toString() = "AuthSession(redacted)"
     fun isValid(now: Long): Boolean = isDemo || refreshExpiresAt > now
@@ -25,7 +28,11 @@ data class AuthSession(
         require(!isDemo && user.userId == payload(accessToken)["sub"].asString)
         require(user.ranches.all { it.ranchId.isNotBlank() && it.name.isNotBlank() &&
             it.role.isNotBlank() && it.origin.isNotBlank() })
-        return copy(userId = user.userId, ranches = user.ranches.toList())
+        require(user.ranches.map { it.ranchId }.distinct().size == user.ranches.size)
+        val selected = activeRanchId?.takeIf { id -> user.ranches.any { it.ranchId == id } }
+            ?: user.ranches.firstOrNull()?.ranchId
+        return copy(userId = user.userId, ranches = user.ranches.toList(), activeRanchId = selected,
+            ranchRevision = ranchRevision + if (activeRanchId != null && activeRanchId != selected) 1 else 0)
     }
 
     companion object {
