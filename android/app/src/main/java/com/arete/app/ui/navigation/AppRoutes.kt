@@ -8,6 +8,8 @@ object AppRoutes {
     // Ficha del animal (HU-20). La usan el inventario y "Leer arete" (HU-53).
     const val ARG_ANIMAL_ID = "animalId"
     const val ANIMAL_DETAIL = "animal/{$ARG_ANIMAL_ID}"
+    const val ANIMAL_DISCHARGE = "animal/{$ARG_ANIMAL_ID}/baja"
+    fun animalDischarge(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/baja"
 
     const val ANIMAL_EDITOR = "animal-editor?animalId={animalId}"
     fun animalEditor(animalId: String = ""): String = "animal-editor?animalId=${android.net.Uri.encode(animalId)}"
