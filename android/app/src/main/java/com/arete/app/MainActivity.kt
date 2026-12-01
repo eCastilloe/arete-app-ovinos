@@ -16,6 +16,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import com.arete.app.ui.components.RanchWorkspace
 
 class MainActivity : ComponentActivity() {
 
@@ -34,10 +36,22 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        lifecycleScope.launch {
+            var previous: String? = null
+            container.activeRanch.context.distinctUntilChangedBy { it?.key }.collectLatest { ranch ->
+                if (ranch == null || (previous != null && previous != ranch.key)) container.alertRunner.clear()
+                previous = ranch?.key
+                if (ranch != null) AlertScheduler.runNow(this@MainActivity)
+            }
+        }
+
         setContent {
             AreteTheme {
                 val isLoggedIn by authRepository.isLoggedIn.collectAsState(initial = null)
-                AreteNavHost(isLoggedIn = isLoggedIn)
+                val ranch by container.activeRanch.context.collectAsState(initial = null)
+                RanchWorkspace(isLoggedIn, ranch, container.activeRanch::choose) {
+                    AreteNavHost(isLoggedIn = isLoggedIn)
+                }
                 // HU-39: con sesión se revisan los avisos; al salir se quitan los del rancho.
                 when (isLoggedIn) {
                     true -> NotificationPermissionRequest { granted -> if (granted) AlertScheduler.runNow(this) }

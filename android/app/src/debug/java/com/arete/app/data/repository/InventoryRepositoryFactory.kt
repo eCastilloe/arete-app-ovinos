@@ -5,12 +5,13 @@ import com.arete.app.data.model.*
 import android.content.Context
 import com.arete.app.data.remote.ApiService
 import java.io.File
+import com.arete.app.reader.SimulatedLectorArete
 
 // This entire source set is excluded from release builds. No real ranch is changed.
 object InventoryRepositoryFactory {
-    fun create(context: Context, tokenStorage: TokenStorage, apiService: ApiService, authRepository: AuthRepository): InventoryRepository {
+    fun create(context: Context, tokenStorage: TokenStorage, apiService: ApiService, ranches: suspend () -> List<com.arete.app.data.remote.dto.RanchAccessDto>): InventoryRepository {
         val demo = createDemoAnimals(context, tokenStorage)
-        val remote = RemoteInventoryRepository(apiService, authRepository::getRanches)
+        val remote = RemoteInventoryRepository(apiService, ranches)
         return InventoryRepository {
             if (tokenStorage.getSession()?.isDemo == true) demo.load() else remote.load()
         }
@@ -32,6 +33,17 @@ private fun createDemoAnimals(context: Context, tokens: TokenStorage) = DemoAnim
     File(context.filesDir, "hu19-demo/animals.json"), isDemoSession = { tokens.getSession()?.isDemo == true }
 )
 
+object AnimalDischargeRepositoryFactory {
+    fun create(context: Context, tokens: TokenStorage, remote: AnimalDischargeRepository): AnimalDischargeRepository {
+        val demo = createDemoAnimals(context, tokens)
+        return object : AnimalDischargeRepository {
+            private suspend fun selected() = if (tokens.getSession()?.isDemo == true) demo else remote
+            override suspend fun loadDischarge(animalId: String) = selected().loadDischarge(animalId)
+            override suspend fun discharge(context: DischargeContext, discharge: AnimalDischarge) = selected().discharge(context, discharge)
+        }
+    }
+}
+
 object DemoInventoryData {
     const val RANCH_ID = "rancho-de-ejemplo"
 
@@ -40,6 +52,8 @@ object DemoInventoryData {
         val animals = buildList {
             repeat(sizes[0]) { index ->
                 add(animal(index, AnimalCategory.EWE).copy(
+                    // H-4 usa el id del lector simulado (HU-53) para que "Leer arete" abra una ficha en demo.
+                    id = if (index == 3) SimulatedLectorArete.TEST_ANIMAL_ID else "animal-$index",
                     folio = if (index == 0) "AIR-2253" else "H-${index + 1}",
                     reproductiveState = listOf("Vacía", "Gestante", "Lactando", "En empadre")[index % 4],
                     lastWeightKg = if (index % 5 == 4) null else 40.0 + index % 11
@@ -78,4 +92,13 @@ object DemoInventoryData {
         category = category,
         breed = "Dorper"
     )
+}
+
+object AnimalDetailRepositoryFactory {
+    fun create(context: Context, tokens: TokenStorage, remote: AnimalDetailRepository): AnimalDetailRepository {
+        val demo = LocalAnimalDetailRepository(createDemoAnimals(context, tokens))
+        return AnimalDetailRepository { id ->
+            if (tokens.getSession()?.isDemo == true) demo.loadDetail(id) else remote.loadDetail(id)
+        }
+    }
 }
