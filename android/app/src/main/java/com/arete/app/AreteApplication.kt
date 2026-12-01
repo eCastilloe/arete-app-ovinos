@@ -15,5 +15,7 @@ class AreteApplication : Application() {
         // HU-39: el canal debe existir antes del primer aviso; la tarea corre una vez al día.
         container.alertPresenter.createChannel()
         AlertScheduler.scheduleDaily(this)
+        // HU-42: lo capturado sin señal sale en cuanto haya red y una sesión.
+        container.startSync()
     }
 }
