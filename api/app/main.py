@@ -1,10 +1,12 @@
+from pathlib import Path
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from app.db import engine
 from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
 from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, bajas
-from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes
 from app.routers import bitacora
+from app.routers import panel
 
 app = FastAPI(title="Arete API", description="API del sistema de control de ranchos ovinos", version="0.1.0")
 from fastapi.responses import JSONResponse
@@ -100,6 +102,11 @@ async def error_almacenamiento(request, exc):
         "codigo": "ALMACENAMIENTO_NO_DISPONIBLE",
         "detalle": "No se pudo contactar el almacenamiento de fotos; inténtalo de nuevo"})
 
+
+# HU-16: panel web de la Asociación (Jinja2 + estáticos servidos por la misma API).
+STATIC_PANEL = Path(__file__).resolve().parent / "static" / "panel"
+app.mount("/panel/static", StaticFiles(directory=str(STATIC_PANEL)), name="panel_static")
+app.include_router(panel.router)
 app.include_router(auth.router)
 app.include_router(animales.router)
 app.include_router(encargados.router)
