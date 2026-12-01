@@ -83,6 +83,21 @@ def test_cambiar_rancho_regresa_a_la_pantalla_de_origen(cliente):
     assert r.headers["location"] == "/panel/ranchos"
 
 
+@pytest.mark.parametrize("rol, visible", [("tecnico", True), ("admin", True), ("veterinario", False)])
+def test_enlace_alta_atrasada_solo_para_autoridad_del_rancho(cliente, monkeypatch, rol, visible):
+    # HU-30: misma regla que puede_corregir (fn_es_autoridad): admin o técnico de esa asociación.
+    otra = UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")
+    ranchos = [{**RANCHOS[0], "asociacion_id": A}, {**RANCHOS[1], "asociacion_id": otra}]
+    monkeypatch.setattr(panel, "contexto_asociacion",
+                        lambda uid: ([{**ASOC[0], "rol": rol}], ranchos))
+    entrar(cliente)
+    assert ("Registrar un parto atrasado" in cliente.get("/panel/ranchos").text) is visible
+    # Con un rancho de otra asociación activo, el enlace no aparece aunque sea técnico.
+    csrf = cliente.cookies[panel.CSRF]
+    r = cliente.post("/panel/rancho-activo", data={"csrf": csrf, "rancho_id": str(R2)})
+    assert "Registrar un parto atrasado" not in r.text
+
+
 def test_no_autenticado_y_csrf(cliente):
     assert cliente.get("/panel/ranchos", follow_redirects=False).status_code == 303
     assert cliente.post("/panel/login", data={}).status_code == 403
