@@ -1,0 +1,10 @@
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_hyperlegible_regular.ttf'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_hyperlegible_bold.ttf'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Barlow Condensed'; src: url('/fonts/barlow_condensed_bold.ttf'); font-weight: 700; font-display: swap; }
+body { margin: 0; background: #eef0ea; color: #17201c; font: 18px/1.5 'Atkinson Hyperlegible', sans-serif; }
+.preview-warning { background: #17201c; color: white; padding: 12px 24px; text-align: center; }
+.preview-header { background: #2d5b4a; color: white; display: flex; gap: 32px; align-items: center; padding: 16px max(24px, calc((100% - 976px) / 2)); }
+.preview-header > strong { font: 700 36px 'Barlow Condensed', sans-serif; }
+.preview-header b { display: block; }
+nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 24px; padding: 8px 16px; border-bottom: 1px solid #c9cfc8; }
+nav a { display: inline-flex; min-height: 56px; align-items: center; color: #2d5b4a; }
