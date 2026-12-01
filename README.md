@@ -186,17 +186,6 @@ fun InventoryScreen(
 - Crea su DAO en `data/local/dao/`.
 - Agrégala a `entities = [...]` en `AppDatabase` y **sube `version`** en 1.
 
-### Cargar datos semilla (rama dev)
-
-Para probar con un rancho realista a partir de la Sábana: ver `docs/06_datos_semilla.md`.
-
-```bash
-pip install -r api/requirements-dev.txt
-cd api
-python -m scripts.semilla_sabana "SABANA OCT 2026 DORPER.xlsx" --solo-validar   # no toca la BD
-python -m scripts.semilla_sabana "SABANA OCT 2026 DORPER.xlsx"                  # carga; se puede reejecutar sin duplicar
-```
-
 ### Checklist de UI (Definition of Done)
 - Usa `AreteButton` (acción principal, una por pantalla, abajo) y `AreteSecondaryButton`: ya miden ≥56 dp.
 - Usa los estilos de `MaterialTheme.typography`: ninguno baja de 16 sp. No pongas `fontSize` a mano.
