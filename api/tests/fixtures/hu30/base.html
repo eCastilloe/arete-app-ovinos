@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}HU30 · Prueba local{% endblock %}</title>
+  <link rel="stylesheet" href="/fixture/preview.css">
+  <script type="module" src="/fixture/preview.mjs"></script>
+</head>
+<body data-fail-photo="{{ 'yes' if fail_photo else 'no' }}">
+  <aside class="preview-warning">Prueba local · Datos simulados. No se guarda nada en el rancho real.</aside>
+  <header class="preview-header">
+    <strong>Arete</strong><span>Viendo el rancho <b>{{ ranch_name }}</b></span>
+  </header>
+  <nav aria-label="Escenarios de prueba">
+    <a href="/preview/late">Alta extemporánea</a>
+    <a href="/preview/correction">Corrección pendiente</a>
+    <a href="/preview/late?fail_photo=true">Fallo de foto</a>
+    <a href="/preview/late?denied=true">Sin permiso</a>
+  </nav>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

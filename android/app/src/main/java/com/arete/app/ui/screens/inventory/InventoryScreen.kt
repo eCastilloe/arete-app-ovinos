@@ -38,10 +38,10 @@ import java.util.Locale
 @Composable
 fun InventoryScreen(onHome: () -> Unit, viewModel: InventoryViewModel = viewModel(factory = InventoryViewModel.Factory),
     onAdd: (() -> Unit)? = null, onEdit: ((String) -> Unit)? = null, refreshKey: Long = 0L,
-    onOpen: ((String) -> Unit)? = null) {
+    onOpen: ((String) -> Unit)? = null, dischargeSaved: Boolean = false) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.retry() }
-    InventoryContent(state, viewModel::search, viewModel::selectCategory, viewModel::toggleDischarged, viewModel::retry, onHome, onAdd, onEdit, onOpen)
+    InventoryContent(state, viewModel::search, viewModel::selectCategory, viewModel::toggleDischarged, viewModel::retry, onHome, onAdd, onEdit, onOpen, dischargeSaved)
 }
 
 @Composable
@@ -54,7 +54,8 @@ internal fun InventoryContent(
     onHome: () -> Unit,
     onAdd: (() -> Unit)? = null,
     onEdit: ((String) -> Unit)? = null,
-    onOpen: ((String) -> Unit)? = null
+    onOpen: ((String) -> Unit)? = null,
+    dischargeSaved: Boolean = false
 ) {
     val listState = rememberLazyListState()
     val contentFocus = remember { FocusRequester() }
@@ -115,6 +116,9 @@ internal fun InventoryContent(
                     }
                 }
                 else -> {
+                    if (dischargeSaved) item(key = "discharge-saved") {
+                        Text("Baja registrada. La ficha y los pesajes se conservan en Bajas.", style = MaterialTheme.typography.bodyLarge)
+                    }
                     if (state.canEdit && onAdd != null) item(key = "add-animal", contentType = "controls") {
                         AreteButton("Agregar animal", { finishTyping(); onAdd() }, Modifier.testTag("add-animal"))
                     }

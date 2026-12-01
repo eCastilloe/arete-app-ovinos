@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}HU-32 · Revisión local{% endblock %}</title>
+  <style nonce="{{ csp_nonce }}">
+    @font-face {font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_hyperlegible_regular.ttf') format('truetype'); font-weight: 400; font-display: swap}
+    @font-face {font-family: 'Atkinson Hyperlegible'; src: url('/fonts/atkinson_hyperlegible_bold.ttf') format('truetype'); font-weight: 700; font-display: swap}
+    @font-face {font-family: 'Barlow Condensed'; src: url('/fonts/barlow_condensed_bold.ttf') format('truetype'); font-weight: 700; font-display: swap}
+    * {box-sizing: border-box}
+    html {background: #EEF0EA; color: #17201C; font: 18px/1.5 'Atkinson Hyperlegible', sans-serif}
+    body {margin: 0}
+    a {color: #2D5B4A; text-underline-offset: .2em}
+    button, select, input {font: inherit}
+    :focus-visible {outline: 3px solid #17201C; outline-offset: 4px}
+    .preview-banner {padding: .7rem 1.5rem; background: #dce7db; border-bottom: 1px solid #a4b7a4; text-align: center; font-size: .94rem}
+    .preview-header {display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.2rem max(1.5rem, calc((100vw - 1180px)/2)); background: #2D5B4A; color: #fff}
+    .preview-brand {font: 700 2.4rem/1 'Barlow Condensed', sans-serif; letter-spacing: -.02em}
+    .preview-ranch {display: flex; flex-direction: column; text-align: right}
+    .preview-ranch span {font-size: .88rem; opacity: .9}
+    .preview-shell {max-width: 1240px; margin: auto; padding: 0 1.5rem}
+    .preview-nav {display: flex; gap: .25rem 1.4rem; flex-wrap: wrap; border-bottom: 1px solid #C9CFC8}
+    .preview-nav a {display: inline-flex; align-items: center; min-height: 60px; padding: .7rem .2rem; text-decoration: none; border-bottom: 3px solid transparent}
+    .preview-nav a[aria-current="page"] {font-weight: 700; border-bottom-color: #2D5B4A}
+    .preview-controls {margin-top: 1rem; padding: .7rem 1rem; border: 1px solid #C9CFC8; border-radius: 5px; font-size: .9rem}
+    .preview-controls summary {cursor: pointer; min-height: 36px; display: list-item; align-content: center}
+    .preview-controls p {margin: .7rem 0 .4rem}
+    .preview-options {display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .7rem; margin-bottom: .4rem}
+    .preview-options a {display: inline-flex; align-items: center; min-height: 44px; padding: .35rem .65rem; border: 1px solid #C9CFC8; border-radius: 4px; text-decoration: none}
+    .preview-options a[aria-current="true"] {background: #2D5B4A; border-color: #2D5B4A; color: #fff}
+    .preview-main {padding-top: 1.6rem; padding-bottom: 3rem}
+    .preview-footer {border-top: 1px solid #C9CFC8; padding: 1rem 0 1.8rem; color: #4A5550; font-size: .88rem}
+    @media (max-width: 600px) {
+      html {font-size: 17px}
+      .preview-shell {padding: 0 1rem}
+      .preview-header {align-items: start; padding: 1rem; flex-direction: column}
+      .preview-ranch {text-align: left}
+      .preview-banner {padding: .6rem 1rem; text-align: left}
+    }
+  </style>
+</head>
+<body>
+  <aside class="preview-banner"><strong>Datos simulados · Revisión local</strong> · Fecha de corte: 29/11/2026. No se consulta ni modifica un rancho real.</aside>
+  <header class="preview-header">
+    <div class="preview-brand">Arete</div>
+    <div class="preview-ranch"><span>Viendo el rancho de ejemplo</span><strong>{{ ranch.name }}</strong></div>
+  </header>
+  <div class="preview-shell">
+    <nav class="preview-nav" aria-label="Vistas de revisión">
+      {% for link in preview_navigation %}<a href="{{ link.url }}"{% if link.active %} aria-current="page"{% endif %}>{{ link.label }}</a>{% endfor %}
+    </nav>
+    <details class="preview-controls">
+      <summary>Cambiar datos de prueba</summary>
+      <p>Rancho de ejemplo</p>
+      <nav class="preview-options" aria-label="Ranchos de prueba">
+        {% for link in preview_ranches %}<a href="{{ link.url }}"{% if link.active %} aria-current="true"{% endif %}>{{ link.label }}</a>{% endfor %}
+      </nav>
+      <p>Escenario: {{ scenario_label }}</p>
+      <nav class="preview-options" aria-label="Escenarios de prueba">
+        {% for link in preview_scenarios %}<a href="{{ link.url }}"{% if link.active %} aria-current="true"{% endif %}>{{ link.label }}</a>{% endfor %}
+      </nav>
+      {% if view == 'audit' %}<p><a href="{{ preview_pagination_url }}">Probar una corrección por página</a></p>{% endif %}
+    </details>
+    <main class="preview-main" id="main-content">{% block content %}{% endblock %}</main>
+    <footer class="preview-footer">Solo revisión local de HU-32. Las personas, registros e imágenes son ejemplos ficticios. Esta cabecera no sustituye el panel autenticado.</footer>
+  </div>
+</body>
+</html>

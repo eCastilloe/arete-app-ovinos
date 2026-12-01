@@ -28,6 +28,10 @@ import com.arete.app.data.repository.InventoryRepositoryFactory
 import com.arete.app.data.repository.AnimalEditorRepositoryFactory
 import com.arete.app.data.repository.AnimalDetailRepositoryFactory
 import com.arete.app.data.repository.RemoteAnimalDetailRepository
+import com.arete.app.data.repository.AnimalDischargeRepositoryFactory
+import com.arete.app.data.repository.RemoteAnimalDischargeRepository
+import com.arete.app.data.repository.AnimalDischargeRepository
+import com.arete.app.data.remote.DischargeApiService
 import com.arete.app.data.local.AnimalPhotoStore
 import com.arete.app.alerts.AlertDataSourceFactory
 import com.arete.app.alerts.AlertRunner
@@ -129,6 +133,14 @@ class AppContainer(private val context: Context) {
         val scope = activeRanch.scope()
         return scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
             RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find)))
+    }
+    private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
+    // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
+    val animalDischargeRepository get(): AnimalDischargeRepository {
+        val scope = activeRanch.scope()
+        return AnimalDischargeRepositoryFactory.create(context, tokenStorage,
+            RemoteAnimalDischargeRepository({ animalApiService.animal(it).toRecord() }, dischargeApiService,
+                scope::ranches, tokenStorage::getSession, beforeWrite = { scope.check() }))
     }
     // HU-54 cambia solo esta línea por el lector NFC/QR real.
     val lectorArete: LectorArete = SimulatedLectorArete()

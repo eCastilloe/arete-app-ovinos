@@ -31,6 +31,7 @@ import java.util.Locale
 @Composable
 fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) -> Unit,
     refreshKey: Long = 0L, backLabel: String = "Volver al inventario",
+    onDischarge: ((String) -> Unit)? = null,
     viewModel: AnimalDetailViewModel = viewModel(factory = AnimalDetailViewModel.Factory)) {
     val state by viewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -40,12 +41,13 @@ fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) 
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.reload() }
-    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel)
+    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge)
 }
 
 @Composable
 internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, onBack: () -> Unit,
-    onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario") {
+    onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario",
+    onDischarge: ((String) -> Unit)? = null) {
     val detail = state.detail
     val scroll = rememberScrollState()
     Scaffold(bottomBar = {
@@ -118,6 +120,11 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         DetailValue("Propietario actual", form.owner)
                         if (form.notes.isNotBlank()) DetailValue("Notas", form.notes)
                         if (detail.canEdit) AreteButton("Editar ficha", { onEdit(animal.id) }, Modifier.testTag("detail-edit"))
+                        // HU-22: la baja solo se ofrece con permiso de edición y a un animal activo del rancho.
+                        val canDischarge = detail.canEdit && animal.situation == AnimalSituation.ACTIVE &&
+                            !animal.isDeleted && !animal.isExternal
+                        if (onDischarge != null && canDischarge)
+                            AreteSecondaryButton("Dar de baja", { onDischarge(animal.id) }, Modifier.testTag("open-discharge"))
                     }
                 }
                 AreteSecondaryButton("Ir a Inicio", onHome, Modifier.testTag("detail-home"))
