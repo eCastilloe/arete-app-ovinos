@@ -15,7 +15,7 @@ class DemoAnimalRepository(
     private val file: File,
     private val isDemoSession: suspend () -> Boolean,
     private val hasEditPermission: suspend () -> Boolean = { true }
-) : AnimalEditorRepository, InventoryRepository {
+) : AnimalEditorRepository, InventoryRepository, AnimalDischargeRepository {
     private val gson = Gson()
 
     override suspend fun load(): InventorySnapshot = mutex.withLock {
@@ -49,13 +49,39 @@ class DemoAnimalRepository(
         val result = old?.copy(form = normalized, version = old.version + 1)
             ?: AnimalRecord(UUID.randomUUID().toString(), context.ranchId, normalized)
         val updated = if (old == null) records + result else records.map { if (it.id == old.id) result else it }
+        write(updated)
+        result
+    }
+
+    override suspend fun loadDischarge(animalId: String): DischargeContext = mutex.withLock {
+        authorize()
+        val context = context(read(), animalId)
+        DischargeContext(requireNotNull(context.existing), context.ranchName, context.canEdit, "demo", true)
+    }
+
+    override suspend fun discharge(context: DischargeContext, discharge: AnimalDischarge) = mutex.withLock {
+        authorize()
+        if (!context.isDemo || context.sessionId != "demo" || context.animal.ranchId != DemoInventoryData.RANCH_ID)
+            throw DischargeException("La sesión o el rancho cambió. Abre de nuevo la ficha.", true)
+        if (!hasEditPermission()) throw DischargeException("Ya no tienes permiso para dar de baja animales.", true)
+        val records = read()
+        val current = records.find { it.id == context.animal.id && it.ranchId == context.animal.ranchId && !it.isExternal && !it.isDeleted }
+            ?: throw DischargeException("Animal no disponible.", true)
+        if (current.situation != AnimalSituation.ACTIVE) throw DischargeException("Este animal ya no está activo. Actualiza la ficha.", true)
+        if (validateDischarge(discharge.form, current, LocalDate.now(ZoneId.of("America/Mexico_City"))).isNotEmpty())
+            throw DischargeException("Revisa el motivo, la fecha y la causa de la baja.")
+        val updated = current.copy(situation = requireNotNull(discharge.form.type).situation,
+            version = current.version + 1, discharge = discharge)
+        write(records.map { if (it.id == current.id) updated else it })
+    }
+
+    private fun write(updated: List<AnimalRecord>) {
         file.parentFile?.mkdirs()
         val temporary = File(file.parentFile, "${file.name}.tmp")
         temporary.writeText(gson.toJson(updated))
         // Same-directory atomic replacement keeps a failed write from erasing a valid fixture.
         java.nio.file.Files.move(temporary.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
             java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-        result
     }
 
     private suspend fun authorize() {
