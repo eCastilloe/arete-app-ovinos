@@ -74,7 +74,8 @@ class AuthInterceptor(
         }
         val replacement = try {
             AuthSession.fromResponse(requireNotNull(result.body()), now()).let { renewed ->
-                val preserved = renewed.copy(sessionId = session.sessionId)
+                val preserved = renewed.copy(sessionId = session.sessionId,
+                    activeRanchId = session.activeRanchId, ranchRevision = session.ranchRevision)
                 if (session.userId == null) preserved else preserved.withUser(
                     com.arete.app.data.remote.dto.CurrentUserDto(session.userId, session.ranches)
                 )
