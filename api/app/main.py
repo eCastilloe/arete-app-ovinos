@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from app.db import engine
 from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
+from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, bajas
 from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes
 from app.routers import bitacora
 
@@ -22,6 +23,12 @@ OV = {
     "OV010": (403, "No tienes permiso para esta acción"),
 }
 
+# HU-21: mismos códigos que lanza fn_validar_baja, con mensajes de la baja (POST /animales/{id}/baja).
+OV_BAJA = {
+    "OV006": (422, "La fecha de baja no puede ser anterior al nacimiento"),
+    "OV009": (409, "El animal ya fue dado de baja o no está activo"),
+}
+
 
 # Índices únicos → campo del formulario y mensaje (HU-17, CA-05.2)
 UNICOS = {
@@ -37,6 +44,8 @@ UNICOS = {
     "destete_pkey": ("id", "Ya existe un destete con ese id"),                        # HU-33
     "foto_evidencia_pkey": ("foto_id", "Ya existe una foto con ese id"),             # HU-05
     "foto_ruta_uq": ("foto_id", "Ya existe una foto en esa ruta"),                   # HU-05
+    "baja_pkey": ("id", "Ya existe una baja con ese id"),                             # HU-21
+    "baja_animal_uq": ("animal_id", "Este animal ya tiene una baja registrada"),     # HU-21
 }
 
 
@@ -49,6 +58,10 @@ async def errores_bd(request, exc):
             "codigo": code,
             "detalle": "Los datos de nacimiento de esta cría están bloqueados; "
                        "solo la Asociación puede corregirlos"})
+    if code in OV_BAJA and request.url.path.endswith("/baja"):
+        # HU-21: fn_validar_baja usa OV006/OV009 con un sentido propio de la baja.
+        status, msg = OV_BAJA[code]
+        return JSONResponse(status_code=status, content={"codigo": code, "detalle": msg})
     if code in OV:
         status, msg = OV[code]
         return JSONResponse(status_code=status, content={"codigo": code, "detalle": msg})
@@ -95,6 +108,7 @@ app.include_router(correcciones.router)
 app.include_router(ranchos.router)
 app.include_router(pesajes.router)
 app.include_router(fotos.router)
+app.include_router(bajas.router)
 app.include_router(bitacora.router)
 
 @app.get("/salud", tags=["Sistema"])
