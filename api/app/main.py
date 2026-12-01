@@ -5,7 +5,7 @@ from sqlalchemy import text
 from app.db import engine
 from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
 from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, bajas
-from app.routers import bitacora
+from app.routers import bitacora, pesos
 from app.routers import panel
 from app.routers import panel_hu30
 from app.routers import panel_hu32
@@ -121,6 +121,7 @@ app.include_router(pesajes.router)
 app.include_router(fotos.router)
 app.include_router(bajas.router)
 app.include_router(bitacora.router)
+app.include_router(pesos.router)
 
 @app.get("/salud", tags=["Sistema"])
 def salud():
