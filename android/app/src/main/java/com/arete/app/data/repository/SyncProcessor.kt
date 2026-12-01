@@ -24,7 +24,7 @@ class SyncProcessor(
     private val dao: PendingOperationDao,
     private val api: SyncApiService,
     private val sessions: SessionStore,
-    private val deviceId: () -> String,
+    private val deviceId: (userId: String) -> String,
     private val deviceModel: String? = null,
     private val appVersion: String? = null
 ) {
@@ -36,7 +36,7 @@ class SyncProcessor(
             if (batch.isEmpty()) return SyncOutcome.DONE
 
             val response = try {
-                api.push(SyncPushRequest(deviceId(), deviceModel, appVersion, batch.map(::toDto)))
+                api.push(SyncPushRequest(deviceId(userId), deviceModel, appVersion, batch.map(::toDto)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
@@ -44,7 +44,7 @@ class SyncProcessor(
             }
 
             when {
-                // El dispositivo es de otro usuario o está revocado: la cola se conserva intacta.
+                // El dispositivo de este usuario fue revocado: la cola se conserva intacta.
                 response.code() == 403 -> return SyncOutcome.STOPPED
                 // El lote completo es inválido: es un error de la app, no de la señal.
                 response.code() == 422 -> {

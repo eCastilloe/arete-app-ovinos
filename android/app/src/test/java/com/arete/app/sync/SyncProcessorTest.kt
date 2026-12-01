@@ -24,11 +24,13 @@ class SyncProcessorTest {
     private val dao = MemoryPendingOperations()
     private lateinit var processor: SyncProcessor
 
+    private lateinit var api: SyncApiService
+
     @Before fun setUp() {
         server.start()
-        val api = Retrofit.Builder().baseUrl(server.url("/")).addConverterFactory(SyncApiService.converterFactory())
+        api = Retrofit.Builder().baseUrl(server.url("/")).addConverterFactory(SyncApiService.converterFactory())
             .build().create(SyncApiService::class.java)
-        processor = SyncProcessor(dao, api, userSessions(), { "device-1" }, "Moto G24", "0.3.0")
+        processor = SyncProcessor(dao, api, userSessions(), { userId -> "device-$userId" }, "Moto G24", "0.3.0")
     }
 
     @After fun tearDown() = server.shutdown()
@@ -55,7 +57,7 @@ class SyncProcessorTest {
         val request = server.takeRequest()
         assertEquals("/sync/push", request.path)
         val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
-        assertEquals("device-1", body["dispositivo_id"].asString)
+        assertEquals("device-user-1", body["dispositivo_id"].asString)
         assertEquals("Moto G24", body["modelo"].asString)
         assertEquals("0.3.0", body["version_app"].asString)
         val operations = body.getAsJsonArray("operaciones").map { it.asJsonObject }
@@ -72,6 +74,19 @@ class SyncProcessorTest {
         }
         assertEquals(STATUS_SYNCED, dao.byOp("op-1").status)
         assertEquals(1, dao.byOp("op-2").serverVersion)
+    }
+
+    @Test fun sharedPhoneSendsTheDeviceIdOfTheSignedInUser() = runBlocking {
+        // HU-41 liga cada dispositivo_id a un usuario: el encargado no reutiliza el del productor.
+        dao.insert(pending("op-a", userId = "user-2"))
+        server.enqueue(results(result("op-a", "aplicada", version = 1)))
+        val secondUser = SyncProcessor(dao, api, userSessions("user-2"), { userId -> "device-$userId" })
+
+        assertEquals(SyncOutcome.DONE, secondUser.run())
+
+        val body = JsonParser.parseString(server.takeRequest().body.readUtf8()).asJsonObject
+        assertEquals("device-user-2", body["dispositivo_id"].asString)
+        assertEquals(STATUS_SYNCED, dao.byOp("op-a").status)
     }
 
     @Test fun storesRejectionsAndConflictsWithTheirReason() = runBlocking {
