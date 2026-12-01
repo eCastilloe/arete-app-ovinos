@@ -58,7 +58,7 @@ SELECT a.id, a.nombre, m.rol
 """
 
 RANCHOS_SQL = """
-SELECT r.id, r.nombre, r.municipio, r.estado_mx
+SELECT r.id, r.nombre, r.municipio, r.estado_mx, r.asociacion_id
   FROM rancho r
   JOIN membresia_asociacion m ON m.asociacion_id = r.asociacion_id
   JOIN asociacion a ON a.id = m.asociacion_id
@@ -173,9 +173,14 @@ async def sesion_o_salida(request):
 
 def vista_ranchos(request, datos, error=None, status=200, valores=None, mensaje=None):
     asociaciones = [a for a in datos[1] if a["rol"] in ROLES_CON_ALTA]
+    activo = datos[3]
+    # Misma regla que fn_es_autoridad / puede_corregir: admin o técnico de la asociación del rancho.
+    puede_alta_atrasada = bool(activo) and activo.get("asociacion_id") is not None and any(
+        str(a.get("id")) == str(activo["asociacion_id"]) for a in asociaciones)
     return pagina_con_sesion(request, "ranchos.html", datos, status,
                              asociaciones=asociaciones, error=error,
-                             valores=valores or {}, mensaje=mensaje)
+                             valores=valores or {}, mensaje=mensaje,
+                             puede_alta_atrasada=puede_alta_atrasada)
 
 
 # ---------- Rutas ----------
