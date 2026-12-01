@@ -24,15 +24,18 @@ class OfflineAnimalEditorRepository(
     private val remote: AnimalEditorRepository,
     private val queue: OfflineQueue,
     private val savePhoto: (String, String, String?) -> Unit = { _, _, _ -> },
-    private val today: () -> LocalDate = { LocalDate.now(ZoneId.of("America/Mexico_City")) }
+    private val today: () -> LocalDate = { LocalDate.now(ZoneId.of("America/Mexico_City")) },
+    /** Contexto armado con la copia guardada del rancho (descarga inicial); null si no hay copia. */
+    private val savedContext: suspend (String?) -> AnimalEditorContext? = { null }
 ) : AnimalEditorRepository {
     private var loaded: Pair<String?, AnimalEditorContext>? = null
 
     override suspend fun loadEditor(animalId: String?): AnimalEditorContext = try {
         remote.loadEditor(animalId).also { loaded = animalId to it }
     } catch (e: Exception) {
-        // Sin señal se reutiliza lo que ya se leyó en esta visita; la primera carga sí necesita red.
-        if (isNetworkFailure(e)) cached(animalId) ?: throw e else throw e
+        // Sin señal se reutiliza lo leído en esta visita o, si no, la copia guardada del rancho.
+        if (!isNetworkFailure(e)) throw e
+        cached(animalId) ?: savedContext(animalId)?.also { loaded = animalId to it } ?: throw e
     }
 
     override suspend fun save(animalId: String?, form: AnimalForm, expectedVersion: Int?): AnimalRecord = try {

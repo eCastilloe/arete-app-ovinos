@@ -1,0 +1,156 @@
+package com.arete.app.data.repository
+
+import com.arete.app.data.local.dao.PendingOperationDao
+import com.arete.app.data.local.dao.RanchSnapshotDao
+import com.arete.app.data.local.entity.PendingOperationEntity
+import com.arete.app.data.local.entity.RanchSnapshotEntity
+import com.arete.app.data.remote.SnapshotApiService
+import com.arete.app.data.remote.dto.AnimalDetailDto
+import com.arete.app.data.remote.dto.BreedDto
+import com.arete.app.data.remote.dto.InventoryAnimalDto
+import com.arete.app.data.remote.dto.RanchAccessDto
+import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.time.Instant
+
+/** Copia guardada del rancho, con lo pendiente de enviar ya aplicado encima. */
+data class RanchSnapshot(
+    val ranchId: String,
+    val ranchName: String,
+    val canEdit: Boolean,
+    val breeds: List<BreedDto>,
+    val animals: List<JsonObject>,
+    val savedAt: Instant,
+    /** Animales con un alta o edición que todavía no llega al servidor. */
+    val pendingIds: Set<String> = emptySet()
+) {
+    fun detail(animalId: String): AnimalDetailDto? =
+        animals.firstOrNull { it.text("id") == animalId }?.let { Gson().fromJson(it, AnimalDetailDto::class.java) }
+
+    fun inventory(): List<InventoryAnimalDto> = animals.map { Gson().fromJson(it, InventoryAnimalDto::class.java) }
+
+    fun records(): List<AnimalDetailDto> = animals.map { Gson().fromJson(it, AnimalDetailDto::class.java) }
+}
+
+/**
+ * HU-42, descarga inicial: guarda el rancho activo completo cuando hay red y lo entrega sin señal.
+ * La copia es por usuario; un rancho que la sesión ya no autoriza no se baja.
+ */
+class RanchSnapshotRepository(
+    private val snapshots: RanchSnapshotDao,
+    private val pending: PendingOperationDao,
+    private val api: SnapshotApiService,
+    private val now: () -> Instant = Instant::now
+) {
+    /** Baja razas y todas las páginas del inventario; solo guarda si la descarga quedó completa. */
+    suspend fun download(userId: String, ranch: RanchAccessDto) {
+        val breeds = api.breeds()
+        check(breeds.size() > 0) { "Catálogo de razas vacío" }
+        val animals = JsonArray()
+        var ranchName = ranch.name
+        var canEdit = ranch.canEdit
+        var page = 1
+        while (true) {
+            val result = api.animals(ranch.ranchId, page)
+            check(result.text("rancho_id") == ranch.ranchId && result.get("pagina")?.asInt == page) { "Página de otro rancho" }
+            val items = result.getAsJsonArray("items")
+            check(items.all { it.isJsonObject && it.asJsonObject.text("rancho_id") == ranch.ranchId }) { "Animal de otro rancho" }
+            items.forEach(animals::add)
+            ranchName = result.text("rancho_nombre") ?: ranchName
+            canEdit = canEdit && result.get("puede_editar")?.asBoolean == true
+            val total = result.get("total").asInt
+            check(animals.size() <= total) { "Más animales que el total" }
+            if (animals.size() == total) break
+            check(items.size() > 0) { "Página vacía antes del total" }
+            page++
+        }
+        snapshots.save(RanchSnapshotEntity(userId, ranch.ranchId, ranchName, canEdit,
+            breeds.toString(), animals.toString(), now().toEpochMilli()))
+    }
+
+    suspend fun load(userId: String, ranchId: String): RanchSnapshot? {
+        val saved = snapshots.find(userId, ranchId) ?: return null
+        val breeds = Gson().fromJson(saved.breedsJson, Array<BreedDto>::class.java).toList()
+        val animals = JsonParser.parseString(saved.animalsJson).asJsonArray.map { it.asJsonObject }
+        val ops = pending.pendingFor(userId, ranchId, OfflineAnimalEditorRepository.ENTITY)
+        val (merged, pendingIds) = applyPending(animals, breeds, ranchId, ops)
+        return RanchSnapshot(ranchId, saved.ranchName, saved.canEdit, breeds, merged,
+            Instant.ofEpochMilli(saved.savedAt), pendingIds)
+    }
+
+    companion object {
+        /**
+         * Aplica, en orden de captura, las altas y ediciones que siguen en la cola. El payload es el
+         * cuerpo del POST/PATCH; aquí se traduce a los campos de lectura (nombre de raza, folio de
+         * los padres) y se adelanta la versión que dará el servidor, para que una segunda edición
+         * sin señal parta de la versión correcta.
+         */
+        internal fun applyPending(animals: List<JsonObject>, breeds: List<BreedDto>, ranchId: String,
+                                  ops: List<PendingOperationEntity>): Pair<List<JsonObject>, Set<String>> {
+            val byId = LinkedHashMap<String, JsonObject>()
+            animals.forEach { animal -> animal.text("id")?.let { byId[it] = animal.deepCopy() } }
+            val pendingIds = linkedSetOf<String>()
+            for (op in ops.sortedBy { it.sequence }) {
+                if (op.ranchId != ranchId) continue
+                val payload = runCatching { JsonParser.parseString(op.payload).asJsonObject }.getOrNull() ?: continue
+                val target = when (op.operationType) {
+                    "crear" -> JsonObject().apply {
+                        addProperty("id", op.entityId); addProperty("rancho_id", ranchId)
+                        addProperty("situacion", "activo"); addProperty("es_externo", false)
+                        addProperty("nacimiento_bloqueado", false)
+                    }
+                    "actualizar" -> byId[op.entityId]?.deepCopy() ?: continue
+                    else -> continue
+                }
+                for ((key, value) in payload.entrySet()) when (key) {
+                    "id", "version", "madre_id", "madre_externa", "padre_id", "padre_externo" -> Unit
+                    "raza_id" -> {
+                        target.add(key, value)
+                        val breed = value.takeUnless { it.isJsonNull }?.asInt?.let { id -> breeds.firstOrNull { it.id == id } }
+                        target.addProperty("raza", breed?.name)
+                    }
+                    else -> target.add(key, value)
+                }
+                applyParent(target, payload, byId, "madre_id", "madre_externa", "madre_folio", "madre_es_externa")
+                applyParent(target, payload, byId, "padre_id", "padre_externo", "padre_folio", "padre_es_externo")
+                // El servidor crea con versión 1 y cada edición suma 1.
+                val version = if (op.operationType == "crear") 1
+                    else (payload.get("version")?.takeUnless { it.isJsonNull }?.asInt ?: target.get("version")?.asInt ?: 0) + 1
+                target.addProperty("version", version)
+                byId[op.entityId] = target
+                pendingIds += op.entityId
+            }
+            return byId.values.toList() to pendingIds
+        }
+
+        private fun applyParent(target: JsonObject, payload: JsonObject, byId: Map<String, JsonObject>,
+                                idKey: String, externalKey: String, folioKey: String, isExternalKey: String) {
+            if (!payload.has(idKey) && !payload.has(externalKey)) return
+            val local = payload.text(idKey)
+            val external = payload.text(externalKey)
+            when {
+                local != null -> {
+                    target.addProperty(idKey, local)
+                    target.addProperty(folioKey, byId[local]?.text("folio"))
+                    target.addProperty(isExternalKey, false)
+                }
+                // La lectura identifica al progenitor externo por su referencia; el id real lo asigna el servidor.
+                external != null -> {
+                    target.addProperty(idKey, "externo-pendiente")
+                    target.addProperty(folioKey, external)
+                    target.addProperty(isExternalKey, true)
+                }
+                else -> {
+                    target.add(idKey, JsonNull.INSTANCE)
+                    target.add(folioKey, JsonNull.INSTANCE)
+                    target.addProperty(isExternalKey, false)
+                }
+            }
+        }
+    }
+}
+
+private fun JsonObject.text(key: String): String? = get(key)?.takeUnless { it.isJsonNull }?.asString

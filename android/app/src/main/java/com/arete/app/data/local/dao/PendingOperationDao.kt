@@ -20,6 +20,12 @@ interface PendingOperationDao {
     @Query("SELECT COUNT(*) FROM pending_operations WHERE status = 'pending' AND userId = :userId")
     fun observePendingCount(userId: String): Flow<Int>
 
+    /** Lo que el usuario capturó en ese rancho y aún no llega al servidor, en orden de captura. */
+    @Query("""SELECT * FROM pending_operations
+               WHERE status = 'pending' AND userId = :userId AND ranchId = :ranchId AND entityName = :entityName
+               ORDER BY sequence ASC""")
+    suspend fun pendingFor(userId: String, ranchId: String, entityName: String): List<PendingOperationEntity>
+
     @Query("""UPDATE pending_operations
                  SET status = :status, resultCode = :code, resultDetail = :detail, serverVersion = :version
                WHERE opId = :opId""")

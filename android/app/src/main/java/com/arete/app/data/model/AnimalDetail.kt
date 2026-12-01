@@ -23,7 +23,11 @@ data class AnimalDetail(
     val isDemo: Boolean,
     val birthWeightKg: Double? = null,
     val circumferenceDate: String? = null,
-    val entryReasonLabel: String = animal.form.reason?.label.orEmpty()
+    val entryReasonLabel: String = animal.form.reason?.label.orEmpty(),
+    /** HU-42: sin señal, la ficha sale de la copia guardada en este momento. */
+    val savedOfflineAt: java.time.Instant? = null,
+    /** Tiene un alta o edición que todavía no llega al servidor. */
+    val pendingSync: Boolean = false
 )
 
 /** Prefer a measured weight; birth weight is only a fallback. */
