@@ -6,7 +6,7 @@ import retrofit2.http.Body
 import retrofit2.http.POST
 import retrofit2.http.Path
 
-/** Contract proposed in HU-21 / PR #32. No DELETE operation. */
+/** HU-21 / PR #32, integrado y publicado en OpenAPI. No DELETE operation. */
 data class DischargeRequest(val id: String, val tipo: String, val fecha: String,
     val causa: String? = null, val observaciones: String? = null)
 data class DischargeResponse(val id: String, @SerializedName("animal_id") val animalId: String,
