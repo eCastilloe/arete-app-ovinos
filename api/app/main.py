@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from app.db import engine
 from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
-from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, bajas
+from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, reproduccion, bajas
 from app.routers import bitacora, pesos
 from app.routers import panel
 from app.routers import panel_hu30
@@ -118,6 +118,7 @@ app.include_router(partos.router)
 app.include_router(correcciones.router)
 app.include_router(ranchos.router)
 app.include_router(pesajes.router)
+app.include_router(reproduccion.router)
 app.include_router(fotos.router)
 app.include_router(bajas.router)
 app.include_router(bitacora.router)
