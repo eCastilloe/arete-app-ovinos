@@ -62,7 +62,7 @@ class RemoteAnimalDischargeRepository(
         when (response.code()) {
             401 -> throw DischargeException("Tu sesión terminó. Vuelve a entrar.", true)
             403 -> throw DischargeException("Ya no tienes permiso para dar de baja animales.", true)
-            404 -> throw DischargeException("El servidor no encontró el animal o el servicio de bajas. Actualiza la ficha e intenta más tarde.", true)
+            404 -> throw DischargeException("No encontramos el animal en este rancho. Actualiza la ficha.", true)
             409 -> throw DischargeException("El servidor encontró una baja previa o un conflicto. Actualiza la ficha; no se enviará otra baja automáticamente.", true)
             422 -> throw DischargeException("El servidor rechazó los datos. Revisa la fecha y la causa; conservamos lo escrito.")
         }

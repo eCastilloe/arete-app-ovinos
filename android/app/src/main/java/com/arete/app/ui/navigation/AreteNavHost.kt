@@ -52,9 +52,11 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
         composable(AppRoutes.INVENTORY) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("inventoryRefresh", 0L).collectAsState()
             val dischargeSaved by entry.savedStateHandle.getStateFlow("dischargeSaved", false).collectAsState()
+            // El aviso de baja se muestra una sola vez: se limpia al salir del inventario.
+            fun clearDischargeNotice() { entry.savedStateHandle["dischargeSaved"] = false }
             InventoryScreen(onHome = { navController.navigate(AppRoutes.HOME) { popUpTo(navController.graph.id) { inclusive = true }; launchSingleTop = true } },
-                onAdd = { navController.navigate(AppRoutes.animalEditor()) },
-                onOpen = { id -> navController.navigate(AppRoutes.animalDetail(id)) }, refreshKey = refresh,
+                onAdd = { clearDischargeNotice(); navController.navigate(AppRoutes.animalEditor()) },
+                onOpen = { id -> clearDischargeNotice(); navController.navigate(AppRoutes.animalDetail(id)) }, refreshKey = refresh,
                 dischargeSaved = dischargeSaved)
         }
         // Baja lógica (HU-22): al guardar regresa al inventario y avisa que la baja quedó registrada.
