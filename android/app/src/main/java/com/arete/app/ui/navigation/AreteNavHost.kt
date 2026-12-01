@@ -22,6 +22,7 @@ import com.arete.app.ui.screens.team.TeamScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
 import com.arete.app.ui.screens.inventory.InventoryScreen
+import com.arete.app.ui.screens.genealogy.GenealogyScreen
 
 @Composable
 fun AreteNavHost(isLoggedIn: Boolean?) {
@@ -79,13 +80,17 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
         ) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("detailRefresh", 0L).collectAsState()
             val backLabel = remember {
-                if (navController.previousBackStackEntry?.destination?.route == AppRoutes.HOME)
-                    "Volver a Inicio" else "Volver al inventario"
+                when (navController.previousBackStackEntry?.destination?.route) {
+                    AppRoutes.HOME -> "Volver a Inicio"
+                    AppRoutes.GENEALOGY -> "Volver a la familia"
+                    else -> "Volver al inventario"
+                }
             }
             AnimalDetailScreen(onBack = { navController.popBackStack() },
                 onHome = { navController.navigate(AppRoutes.HOME) { popUpTo(navController.graph.id) { inclusive = true }; launchSingleTop = true } },
                 onEdit = { id -> navController.navigate(AppRoutes.animalEditor(id)) },
                 onDischarge = { id -> navController.navigate(AppRoutes.animalDischarge(id)) },
+                onGenealogy = { id -> navController.navigate(AppRoutes.genealogy(id)) },
                 refreshKey = refresh, backLabel = backLabel)
         }
         composable(AppRoutes.ANIMAL_EDITOR, arguments = listOf(navArgument("animalId") { defaultValue = "" })) {
@@ -98,6 +103,11 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 navController.previousBackStackEntry?.savedStateHandle?.set("detailRefresh", System.nanoTime())
                 navController.popBackStack()
             }, backLabel = backLabel)
+        }
+        composable(AppRoutes.GENEALOGY,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
+            GenealogyScreen(onBack = { navController.popBackStack() },
+                onAnimalClick = { id -> navController.navigate(AppRoutes.animalDetail(id)) { launchSingleTop = true } })
         }
     }
 

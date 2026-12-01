@@ -57,6 +57,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.arete.app.data.remote.GenealogyApiService
+import com.arete.app.data.repository.GenealogyRepository
+import com.arete.app.data.repository.GenealogyRepositoryFactory
+import com.arete.app.data.repository.RemoteGenealogyRepository
 
 class AppContainer(private val context: Context) {
 
@@ -133,6 +137,14 @@ class AppContainer(private val context: Context) {
         val scope = activeRanch.scope()
         return scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
             RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find)))
+    }
+    // HU-23: genealogía de solo lectura, ligada al rancho activo de la visita (HU-14).
+    // La autorización sigue en el servidor; no requiere permiso de edición.
+    private val genealogyApi = createService(authenticatedClient, GenealogyApiService::class.java)
+    val genealogyRepository get(): GenealogyRepository {
+        val scope = activeRanch.scope()
+        return GenealogyRepositoryFactory.create(tokenStorage,
+            RemoteGenealogyRepository(animalApiService, genealogyApi, scope::ranches))
     }
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
