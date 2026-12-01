@@ -1,12 +1,17 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Corregir parto' if mode == 'correction' else 'Alta extemporánea' }} · Arete{% endblock %}
+{% block scripts %}
+{% if live_panel %}<script type="module" src="/panel/static/hu30/panel.mjs"></script>{% endif %}
+{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/panel/static/hu30/form.css">
 <section class="birth-editor" data-birth-editor>
+  {% if hu30_preview_warning %}<p class="birth-notice" role="status">Prueba local · API simulada. No se guarda nada en un rancho real ni se suben fotos.</p>{% endif %}
   <div class="birth-heading">
     <p class="birth-eyebrow">Partos · Asociación</p>
     <h1>{{ 'Corregir un parto' if mode == 'correction' else 'Registrar un parto atrasado' }}</h1>
     <p>Viendo el rancho <strong>{{ ranch_name }}</strong></p>
+    {% if live_panel %}<a href="/panel/ranchos">Volver a mis ranchos</a>{% endif %}
   </div>
   {% if not can_correct %}
   <div class="birth-notice" role="alert">
@@ -78,7 +83,7 @@
     <p data-evidence-status role="status"></p>
     <button type="button" class="birth-primary" data-retry hidden>Reintentar subir la foto</button>
   </section>
-  <script type="application/json" data-birth-config>{{ {'mode': mode, 'today': today, 'initial': initial, 'correctionAvailable': correction_available}|tojson }}</script>
+  <script type="application/json" data-birth-config>{{ {'mode': mode, 'today': today, 'initial': initial, 'correctionAvailable': correction_available, 'csrf': csrf|default(''), 'storageOrigin': storage_origin|default(none)}|tojson }}</script>
   {% endif %}
 </section>
 {% endblock %}
