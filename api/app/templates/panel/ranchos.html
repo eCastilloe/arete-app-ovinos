@@ -3,7 +3,7 @@
 {% block title %}Ranchos · Arete{% endblock %}
 
 {% block content %}
-  {% if sesion.activo %}
+  {% if puede_alta_atrasada %}
     <p><a href="/panel/altas-extemporaneas">Registrar un parto atrasado</a></p>
   {% endif %}
   {% set ranchos = sesion.ranchos %}

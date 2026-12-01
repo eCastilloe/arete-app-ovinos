@@ -53,10 +53,11 @@ def storage_origin():
     return f"https://{parts.netloc}"
 
 
-async def context(request, *, writing=False):
+async def context(request, *, writing=False, data=None):
     if writing:
         panel.verificar_csrf(request, {"csrf": request.headers.get("X-CSRF-Token", "")})
-    data = await run_in_threadpool(panel.sesion, request)
+    if data is None:
+        data = await run_in_threadpool(panel.sesion, request)
     token, _, _, active = data
     if not active:
         raise HTTPException(404, "Selecciona un rancho disponible.")
@@ -123,13 +124,18 @@ async def mothers(request, ranch_id, headers):
 
 @router.get("", include_in_schema=False)
 async def form_page(request: Request):
+    data = None
     try:
-        data, ranch_id, headers = await context(request)
+        data = await run_in_threadpool(panel.sesion, request)
+        data, ranch_id, headers = await context(request, data=data)
         available = await mothers(request, ranch_id, headers)
     except HTTPException as exc:
         if exc.status_code == 401:
             return panel.salida(request)
-        return panel.pagina(request, "hu30/error.html", exc.status_code, message=exc.detail)
+        if data is None:  # sin sesión de la Asociación no hay cabecera que mostrar
+            return panel.pagina(request, "hu30/error.html", exc.status_code, message=exc.detail)
+        return panel.pagina_con_sesion(request, "hu30/error.html", data, exc.status_code,
+                                       message=exc.detail)
     origin = storage_origin()
     response = panel.pagina_con_sesion(
         request, "hu30/birth_form.html", data,

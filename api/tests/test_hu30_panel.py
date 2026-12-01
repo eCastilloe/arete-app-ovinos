@@ -223,3 +223,13 @@ def test_expired_session_clears_all_panel_cookies(setup, path, body, expired_at)
     assert all(any(name in cookie and "Max-Age=0" in cookie for cookie in cookies)
                for name in (panel.TOKEN, panel.ACTIVO, panel.CSRF))
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_forbidden_page_keeps_shared_header(setup):
+    client, state = setup
+    state["capability"] = False
+    response = client.get(PREFIX)
+    assert response.status_code == 403
+    assert "No se puede abrir el formulario" in response.text
+    assert "Cambiar rancho" in response.text and "Rancho Uno" in response.text
+    assert [call[1] for call in state["calls"]] == ["/auth/yo"]
