@@ -9,6 +9,12 @@
     <p class="sub">Panel de la Asociación</p>
     <h1>Ranchos</h1>
     <p>Selecciona el rancho con el que quieres trabajar.</p>
+    {% if activo %}
+      <nav aria-label="Consultas del rancho">
+        <a href="/panel/partos">Partos y bitácora</a> ·
+        <a href="/panel/partos-esperados">Partos esperados</a>
+      </nav>
+    {% endif %}
 
     {% if mensaje %}
       <p class="exito" role="status">{{ mensaje }}</p>

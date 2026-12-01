@@ -99,3 +99,4 @@
   .hu32-pagination { align-items: stretch; flex-direction: column; }
   .hu32-pagination nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.hu32-navigation { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 16px; }

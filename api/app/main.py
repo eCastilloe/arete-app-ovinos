@@ -7,6 +7,7 @@ from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
 from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, bajas
 from app.routers import bitacora
 from app.routers import panel
+from app.routers import panel_hu32
 
 app = FastAPI(title="Arete API", description="API del sistema de control de ranchos ovinos", version="0.1.0")
 from fastapi.responses import JSONResponse
@@ -107,6 +108,7 @@ async def error_almacenamiento(request, exc):
 STATIC_PANEL = Path(__file__).resolve().parent / "static" / "panel"
 app.mount("/panel/static", StaticFiles(directory=str(STATIC_PANEL)), name="panel_static")
 app.include_router(panel.router)
+app.include_router(panel_hu32.router)
 app.include_router(auth.router)
 app.include_router(animales.router)
 app.include_router(encargados.router)

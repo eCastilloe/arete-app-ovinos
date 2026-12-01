@@ -3,11 +3,18 @@
   <p class="hu32-eyebrow">Panel de la Asociación</p>
   <h1>{{ title }}</h1>
   <p class="hu32-intro">{{ subtitle }}</p>
-  <div class="hu32-context">
+  {% if sesion is not defined %}<div class="hu32-context">
     <p>Viendo el rancho <strong>{{ ranch.name }}</strong></p>
     <span class="hu32-readonly">Consulta de solo lectura</span>
-  </div>
+  </div>{% endif %}
 </header>
+{% if sesion is defined %}
+<nav class="hu32-navigation" aria-label="Consultas del rancho">
+  <a class="hu32-page-link" href="/panel/ranchos">Ranchos</a>
+  <a class="hu32-page-link" href="/panel/partos">Partos y bitácora</a>
+  <a class="hu32-page-link" href="/panel/partos-esperados">Partos esperados</a>
+</nav>
+{% endif %}
 {% if preview %}<p class="hu32-preview" role="status">Vista de prueba local</p>{% endif %}
 {%- endmacro %}
 
