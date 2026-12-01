@@ -90,4 +90,21 @@ Los ejemplos son ficticios y no se escriben en Rancho Demo. La consulta real de 
 - Tras integrar `main`: la prueba de navegación se adaptó a la ficha completa y los ejemplos al inventario demo; se agregaron pruebas de rancho activo distinto del primero y de cambio de rancho durante la carga. **Hay que volver a correr** la suite unitaria, la instrumentada y lint en el emulador.
 - El runner de Gradle inicialmente informó `BUILD SUCCESSFUL` aunque su instalador falló por APK ya existente. Se sustituyó por instalación `-r` y runner directo; solo este último se cuenta como prueba instrumentada.
 
-Para cerrar la historia: repetir la navegación desde el inventario con la ficha completa, comprobar tres partos con bajas en datos de prueba del equipo, verificar aislamiento real con dos ranchos, demostrar al Scrum Master, obtener aprobación e integrar el PR. La HU-32 permanece pendiente del equipo.
+- Tras integrar `main`, la suite unitaria, la compilación, lint y la suite instrumentada pasaron en verde (01/12/2026).
+
+## Servidor: tres partos con bajas y aislamiento entre dos ranchos
+
+`api/tests/test_hu23_genealogia.py` corre contra la rama dev de Neon (pruebas `@bd`; en CI sin BD se omiten). Crea sus propios datos y repite en Python las reglas de `RemoteGenealogyRepository` sobre los mismos endpoints que usa la app.
+
+```sh
+cd api && set -a && . ./.env && set +a && pytest tests/test_hu23_genealogia.py -q
+```
+
+Resultado del 01/12/2026: **9 pruebas aprobadas**.
+
+- **Tres partos con bajas:** hembra con tres partos (dos de meses cerrados dados de alta por el técnico, HU-29, y uno del mes en curso), cría vendida, cría muerta, una nacida sin vida sin ficha y una cría con madre registrada sin parto. Los partos salen del más reciente al más antiguo y las bajas conservan madre y semental. El semental ve sus crías por parto, sin nacidos sin vida. El encargado sin permiso de edición obtiene la misma familia.
+- **Dos ranchos del mismo productor:** los listados del rancho A no traen animales ni partos del B. Un animal del B consultado con el A activo llega con `rancho_id` del B y se rechaza; con el B activo solo aparece su parto. El encargado del A recibe 403/404 en todo lo del B, un usuario sin ranchos no lee nada y un parto no puede usar un semental de otro rancho.
+
+Sigue sin probarse en el emulador con datos reales del servidor: `LiveGenealogyTest` usa un animal sin partos. La verificación de servidor anterior cubre ese hueco a nivel de API.
+
+Para cerrar la historia: demostrar al Scrum Master, obtener aprobación e integrar el PR. La HU-32 permanece pendiente del equipo.
