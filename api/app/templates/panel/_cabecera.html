@@ -1,0 +1,47 @@
+{# Cabecera común del panel (CA-03.1, CA-03.2). Requiere: csrf, sesion.ranchos, sesion.activo. #}
+{% set ranchos = sesion.ranchos %}
+{% set activo = sesion.activo %}
+<header>
+  <div class="barra">
+    <a class="logo" href="/panel/ranchos">Arete</a>
+
+    <div class="contexto">
+      <span>Viendo el rancho</span>
+      <strong>{{ activo.nombre if activo else "Sin rancho activo" }}</strong>
+
+      {% if ranchos %}
+        <details>
+          <summary>Cambiar rancho</summary>
+          <form method="post" action="/panel/rancho-activo">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="volver" value="{{ request.url.path }}">
+
+            <label>
+              Buscar por nombre
+              <input id="buscar-rancho" type="search" placeholder="Nombre del rancho">
+            </label>
+
+            <label>
+              Rancho
+              <select name="rancho_id" id="selector-rancho" size="4" required>
+                {% for r in ranchos %}
+                  <option value="{{ r.id }}" {% if activo and r.id == activo.id %}selected{% endif %}>
+                    {{ r.nombre }}
+                  </option>
+                {% endfor %}
+              </select>
+            </label>
+
+            <p id="sin-resultados" hidden>No hay coincidencias.</p>
+            <button class="principal" id="elegir-rancho">Cambiar rancho</button>
+          </form>
+        </details>
+      {% endif %}
+    </div>
+
+    <form method="post" action="/panel/logout">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="salir">Cerrar sesión</button>
+    </form>
+  </div>
+</header>

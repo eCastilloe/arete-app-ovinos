@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.arete.app.AreteApplication
+import com.arete.app.data.repository.TeamRepository
 import com.arete.app.data.repository.AuthRepository
 import com.arete.app.data.repository.SyncRepository
 import com.arete.app.reader.LectorArete
@@ -19,8 +20,16 @@ import kotlinx.coroutines.launch
 class HomeViewModel(
     private val authRepository: AuthRepository,
     syncRepository: SyncRepository,
+    val teamRepository: TeamRepository,
     lectorArete: LectorArete
 ) : ViewModel() {
+
+    val access = teamRepository.access
+    fun refreshAccess() { viewModelScope.launch {
+        try { teamRepository.refreshAccess() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { /* Keep permissions unavailable on error. */ }
+    } }
 
     val pendingCount: StateFlow<Int> = syncRepository.pendingCount.stateIn(
         scope = viewModelScope,
@@ -52,6 +61,7 @@ class HomeViewModel(
                 HomeViewModel(
                     authRepository = app.container.authRepository,
                     syncRepository = app.container.syncRepository,
+                    teamRepository = app.container.teamRepository,
                     lectorArete = app.container.lectorArete
                 )
             }

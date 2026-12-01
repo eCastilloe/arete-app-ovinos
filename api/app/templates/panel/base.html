@@ -1,3 +1,27 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}Arete{% endblock %}</title><link rel="stylesheet" href="{{ url_for('panel_static', path='/panel.css') }}"><script defer src="{{ url_for('panel_static', path='/panel.js') }}"></script></head>
-<body>{% block header %}{% endblock %}<main>{% block content %}{% endblock %}</main></body></html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Arete{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('panel_static', path='/panel.css') }}">
+  {% block estilos %}{% endblock %}
+  <script defer src="{{ url_for('panel_static', path='/panel.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+  {#
+    CA-03.2: toda pantalla con sesión muestra el rancho activo y el selector.
+    Las vistas lo heredan con solo extender esta plantilla y renderizar con
+    panel.pagina_con_sesion(); la pantalla de login no trae sesión y no la muestra.
+  #}
+  {% block header %}
+    {% if sesion is defined and sesion %}
+      {% include "_cabecera.html" %}
+    {% endif %}
+  {% endblock %}
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
