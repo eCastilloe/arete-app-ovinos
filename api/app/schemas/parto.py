@@ -88,6 +88,8 @@ class CriaSalida(BaseModel):
     peso_nacimiento_kg: float | None
     cria_id: UUID | None
     folio: str | None
+    # HU-30 conserva las notas al enviar la lista completa de crías a HU-28.
+    observaciones: str | None = None
 
 
 class FotoSalida(BaseModel):

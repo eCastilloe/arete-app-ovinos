@@ -635,7 +635,9 @@ def cargar(plan: Plan, *, asociacion: str, rancho: str, email_tecnico: str,
                                     {"c": animal_id}).first():
                         cont["destetes_ya_existian"] += 1
                         continue
-                    pesaje_id, _ = pesaje(animal_id, "destete", d.fecha, d.peso)
+                    pesaje_id, creado = pesaje(animal_id, "destete", d.fecha, d.peso)
+                    if creado:
+                        cont["pesajes_creados"] += 1
                     conn.execute(
                         text("""INSERT INTO destete (rancho_id, cria_id, madre_id, fecha, pesaje_id, destino)
                                 VALUES (:r, :c, (SELECT madre_id FROM animal WHERE id = :c), :f, :p, :d)"""),

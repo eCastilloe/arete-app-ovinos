@@ -72,7 +72,7 @@ async def context(request, *, writing=False, data=None):
     if not authorized:
         raise HTTPException(404, "Rancho no disponible.")
     if authorized.get("puede_corregir") is not True:
-        raise HTTPException(403, "Solo la Asociación o un Técnico autorizado puede registrar partos atrasados.")
+        raise HTTPException(403, "Solo la Asociación o un Técnico autorizado puede corregir o registrar partos atrasados.")
     return data, ranch_id, headers
 
 
