@@ -6,8 +6,11 @@ import com.arete.app.data.remote.dto.RanchAccessDto
 import com.arete.app.data.repository.*
 import kotlinx.coroutines.test.runTest
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.BufferedSource
 import org.junit.Assert.*
 import org.junit.Test
 import retrofit2.HttpException
@@ -72,7 +75,7 @@ class SabanaRepositoryTest {
     private val xlsx = byteArrayOf(0x50, 0x4b, 3, 4)
     private fun ok(disposition: String = "attachment; filename=\"Sabana_Rancho_Uno_2026-12-01.xlsx\"; " +
             "filename*=UTF-8''Sabana_Rancho_Uno_2026-12-01.xlsx") =
-        Response.success(xlsx.toResponseBody(null), headersOf("Content-Disposition", disposition))
+        Response.success(xlsx.toResponseBody(SabanaDocument.MIME.toMediaType()), headersOf("Content-Disposition", disposition))
 
     @Test fun downloadsTheActiveRanchWithFiltersAndServerFileName() = runTest {
         val api = FakeApi { ok() }
@@ -119,8 +122,58 @@ class SabanaRepositoryTest {
         assertEquals("Sabana.xlsx", RemoteSabanaRepository.fileName(null))
         assertEquals("Sabana.xlsx", RemoteSabanaRepository.fileName("attachment; filename=\"../../evil.xlsx\""))
         assertEquals("Sabana.xlsx", RemoteSabanaRepository.fileName("attachment; filename=\"reporte.pdf\""))
+        assertEquals("Sabana.xlsx", RemoteSabanaRepository.fileName("attachment; filename*=UTF-8''reporte..xlsx"))
         assertEquals("Sabana_R2_2026-01-05.xlsx",
             RemoteSabanaRepository.fileName("attachment; filename*=UTF-8''Sabana_R2_2026-01-05.xlsx"))
+    }
+
+    @Test fun successfulHttpResponseWithWrongMimeEmptyOrInvalidBytesIsNotReady() = runTest {
+        val bodies = listOf(
+            xlsx.toResponseBody("text/html".toMediaType()),
+            xlsx.toResponseBody(null),
+            byteArrayOf().toResponseBody(SabanaDocument.MIME.toMediaType()),
+            "<html>Inicia sesión</html>".toResponseBody(SabanaDocument.MIME.toMediaType()),
+            byteArrayOf(0x50, 0x4b, 0, 0).toResponseBody(SabanaDocument.MIME.toMediaType())
+        )
+        for (body in bodies) {
+            val api = FakeApi { Response.success(body) }
+            try {
+                RemoteSabanaRepository(api) { sabanaContext(active()) }.generate(SabanaRequest())
+                fail("No debe anunciar un archivo inválido como listo")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
+    private fun streamingBody(bytes: ByteArray, declaredLength: Long): ResponseBody = object : ResponseBody() {
+        private val buffer = Buffer().write(bytes)
+        override fun contentType() = SabanaDocument.MIME.toMediaType()
+        override fun contentLength() = declaredLength
+        override fun source(): BufferedSource = buffer
+    }
+
+    @Test fun oversizedDeclaredAndUnknownLengthResponsesAreRejectedBeforeDelivery() = runTest {
+        val bodies = listOf(
+            streamingBody(xlsx, SabanaDocument.MAX_BYTES.toLong() + 1),
+            streamingBody(ByteArray(SabanaDocument.MAX_BYTES + 1), -1)
+        )
+        for (body in bodies) {
+            val api = FakeApi { Response.success(body) }
+            try {
+                RemoteSabanaRepository(api) { sabanaContext(active()) }.generate(SabanaRequest())
+                fail("La descarga debe respetar el límite aunque falte Content-Length")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
+    @Test fun incompleteResponseIsRejectedAndValidUnknownLengthIsAccepted() = runTest {
+        val api = FakeApi { Response.success(streamingBody(xlsx, xlsx.size.toLong() + 2)) }
+        val repository = RemoteSabanaRepository(api) { sabanaContext(active()) }
+        try {
+            repository.generate(SabanaRequest())
+            fail("La longitud declarada no coincide con la descarga")
+        } catch (_: IllegalArgumentException) { }
+        api.response = { Response.success(streamingBody(xlsx, -1)) }
+        assertArrayEquals(xlsx, repository.generate(SabanaRequest()).document.bytes)
     }
 
     // ---------- Archivo de prueba (solo debug, sesión demo) ----------
