@@ -36,5 +36,6 @@ internal fun AnimalDetailDto.toAnimalDetail(animalId: String, ranch: RanchAccess
         ranch.name, parent(motherId, motherFolio, motherExternal, true),
         parent(fatherId, fatherFolio, fatherExternal, false), ranch.canEdit, false,
         birthWeightKg = birthWeightKg, circumferenceDate = circumferenceDate,
-        entryReasonLabel = if (reason == "nacimiento") "Nacimiento" else record.form.reason?.label.orEmpty())
+        entryReasonLabel = if (reason == "nacimiento") "Nacimiento" else record.form.reason?.label.orEmpty(),
+        canCapture = ranch.canCapture)
 }
