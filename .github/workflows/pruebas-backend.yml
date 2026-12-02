@@ -19,10 +19,33 @@ jobs:
     # Si cambia, todos los PRs se quedan esperando un check que ya no existe.
     name: pytest (api)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: api
+    # HU-15: Postgres real (misma versión mayor que Neon) para que corran la batería de
+    # autorización y todas las pruebas con BD. Las contraseñas son de un Postgres efímero
+    # del runner, no secretos reales.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: arete_owner
+          POSTGRES_PASSWORD: arete_owner_ci
+          POSTGRES_DB: arete
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U arete_owner -d arete"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      JWT_SECRET: secreto-solo-para-ci-con-longitud-suficiente-123456
+      # La migración corre como dueño; la API y las pruebas como arete_api (sin privilegios
+      # de dueño), así RLS aplica igual que en Neon.
+      DATABASE_URL_MIGRACIONES: postgresql://arete_owner:arete_owner_ci@localhost:5432/arete
+      DATABASE_URL: postgresql://arete_api:arete_api_ci@localhost:5432/arete
     steps:
       - uses: actions/checkout@v7
 
@@ -35,5 +58,15 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements-dev.txt
 
+      - name: Aplicar migración (como dueño)
+        run: alembic upgrade head
+
+      - name: Habilitar el rol de la API
+        run: >-
+          python -c "import os, sqlalchemy as sa;
+          url = os.environ['DATABASE_URL_MIGRACIONES'].replace('postgresql://', 'postgresql+psycopg://', 1);
+          e = sa.create_engine(url);
+          c = e.connect(); c.execute(sa.text(\"ALTER ROLE arete_api LOGIN PASSWORD 'arete_api_ci'\")); c.commit()"
+
       - name: Correr pruebas
-        run: python -m pytest -q
+        run: python -m pytest -q -rs
