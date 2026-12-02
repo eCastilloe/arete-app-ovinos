@@ -19,7 +19,8 @@ class SabanaFileStore(private val context: Context, private val currentContext: 
             current.ranchId != ready.context.ranchId || current.isDemo != ready.document.isDemo) throw SabanaAccessException()
         require(ready.document.bytes.size in 4..20_000_000) { "El archivo está vacío o es demasiado grande." }
         require(ready.document.bytes[0] == 0x50.toByte() && ready.document.bytes[1] == 0x4b.toByte()) { "El archivo no tiene formato Excel." }
-        require(ready.document.fileName.matches(Regex("[A-Za-z0-9_ .-]+\\.xlsx")) &&
+        // Letras con acento y ñ son válidas: el nombre lleva el rancho (CA-13.5).
+        require(ready.document.fileName.matches(Regex("[\\p{L}\\p{N}_ .-]{1,150}\\.xlsx")) &&
             !ready.document.fileName.contains("..")) { "El nombre del archivo no es válido." }
     }
 
@@ -35,10 +36,12 @@ class SabanaFileStore(private val context: Context, private val currentContext: 
         ensureCurrent(ready)
         val directory = File(context.cacheDir, "sabana-exports").apply { mkdirs() }
         // Quitar copias antiguas únicamente dentro del directorio de exportaciones de esta app.
-        directory.listFiles()?.filter { it.isFile && it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.delete() }
-        val file = File(directory, "${UUID.randomUUID()}_${ready.document.fileName}")
+        directory.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.deleteRecursively() }
+        // Una carpeta por exportación: el archivo conserva su nombre al compartirlo por WhatsApp o correo.
+        val folder = File(directory, UUID.randomUUID().toString()).apply { mkdirs() }
+        val file = File(folder, ready.document.fileName)
         file.writeBytes(ready.document.bytes)
-        try { ensureCurrent(ready) } catch (e: Exception) { file.delete(); throw e }
+        try { ensureCurrent(ready) } catch (e: Exception) { folder.deleteRecursively(); throw e }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.sabanaexports", file)
         return Intent(Intent.ACTION_SEND).apply {
             type = MIME

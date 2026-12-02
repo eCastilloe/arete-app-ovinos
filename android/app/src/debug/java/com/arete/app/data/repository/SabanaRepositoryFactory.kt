@@ -8,13 +8,13 @@ import java.util.zip.ZipOutputStream
 
 // Este archivo completo queda fuera de release. El ejemplo no usa datos de ningún rancho real.
 object SabanaRepositoryFactory {
-    fun create(tokens: TokenStorage, pending: SabanaRepository): SabanaRepository = object : SabanaRepository {
+    fun create(tokens: TokenStorage, remote: SabanaRepository): SabanaRepository = object : SabanaRepository {
         override suspend fun getContext(): SabanaContext {
             val session = tokens.getSession()
-            return if (session?.isDemo == true) requireNotNull(sabanaContext(session, allowDemo = true)) else pending.getContext()
+            return if (session?.isDemo == true) requireNotNull(sabanaContext(session, allowDemo = true)) else remote.getContext()
         }
         override suspend fun generate(request: SabanaRequest): SabanaReady {
-            if (tokens.getSession()?.isDemo != true) return pending.generate(request)
+            if (tokens.getSession()?.isDemo != true) return remote.generate(request)
             require(request.validate() == null)
             val context = getContext()
             val document = SabanaDocument("Sabana_DE_PRUEBA.xlsx", DemoSabanaFile.create(request), isDemo = true)

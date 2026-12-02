@@ -40,7 +40,8 @@ import com.arete.app.alerts.PreferencesShownAlertStore
 import com.arete.app.reader.LectorArete
 import com.arete.app.reader.SimulatedLectorArete
 import com.arete.app.data.remote.ConnectivityMonitor
-import com.arete.app.data.repository.PendingSabanaRepository
+import com.arete.app.data.repository.RemoteSabanaRepository
+import com.arete.app.data.remote.SabanaApiService
 import com.arete.app.data.repository.SabanaRepositoryFactory
 import com.arete.app.data.repository.SabanaAccessException
 import com.arete.app.data.repository.sabanaContext
@@ -171,15 +172,15 @@ class AppContainer(private val context: Context) {
         alertPresenter
     )
 
-    // HU-49: interfaz lista; la generación real espera el contrato de HU-48.
+    // HU-49: la Sábana del rancho activo se genera en línea con el endpoint de HU-48.
     val connectivity = ConnectivityMonitor(context)
     val sabanaSessionContext = tokenStorage.sessionFlow.map {
         sabanaContext(it, allowDemo = BuildConfig.DEBUG)?.sessionKey
     }.distinctUntilChanged()
-    private val pendingSabana = PendingSabanaRepository {
+    private val remoteSabana = RemoteSabanaRepository(createService(authenticatedClient, SabanaApiService::class.java)) {
         sabanaContext(tokenStorage.getSession()) ?: throw SabanaAccessException()
     }
-    val sabanaRepository = SabanaRepositoryFactory.create(tokenStorage, pendingSabana)
+    val sabanaRepository = SabanaRepositoryFactory.create(tokenStorage, remoteSabana)
     val sabanaFileStore = SabanaFileStore(context.applicationContext) {
         sabanaContext(tokenStorage.getSession(), allowDemo = BuildConfig.DEBUG)
     }
