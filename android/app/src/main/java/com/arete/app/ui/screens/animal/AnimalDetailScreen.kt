@@ -162,7 +162,7 @@ private fun WeightsSection(weights: AnimalWeightsState, onRetry: () -> Unit) {
             AnimalWeightsState.Unavailable -> Text("El historial de pesos no está disponible en modo de prueba.",
                 style = MaterialTheme.typography.bodyLarge)
             AnimalWeightsState.Error -> {
-                Text("No pudimos cargar los pesos. El resto de la ficha sí está actualizado.", color = AlertText,
+                Text("No pudimos cargar los pesos.", color = AlertText,
                     style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("weights-error"))
                 AreteSecondaryButton("Volver a cargar pesos", onRetry, Modifier.testTag("weights-retry"))
             }
