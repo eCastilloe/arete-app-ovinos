@@ -14,6 +14,10 @@ object AppRoutes {
     const val ANIMAL_DISCHARGE = "animal/{$ARG_ANIMAL_ID}/baja"
     fun animalDischarge(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/baja"
 
+    // HU-34: pesaje desde la ficha.
+    const val ANIMAL_WEIGHING = "animal/{$ARG_ANIMAL_ID}/pesaje"
+    fun animalWeighing(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/pesaje"
+
     const val ANIMAL_EDITOR = "animal-editor?animalId={animalId}"
     fun animalEditor(animalId: String = ""): String = "animal-editor?animalId=${android.net.Uri.encode(animalId)}"
 

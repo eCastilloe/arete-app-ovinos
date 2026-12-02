@@ -27,7 +27,9 @@ data class AnimalDetail(
     /** HU-42: sin señal, la ficha sale de la copia guardada en este momento. */
     val savedOfflineAt: java.time.Instant? = null,
     /** Tiene un alta o edición que todavía no llega al servidor. */
-    val pendingSync: Boolean = false
+    val pendingSync: Boolean = false,
+    /** HU-34: puede registrar pesajes (puede_capturar), que es distinto de editar la ficha (HU-12). */
+    val canCapture: Boolean = false
 )
 
 /** Prefer a measured weight; birth weight is only a fallback. */

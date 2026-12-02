@@ -185,4 +185,42 @@ class AnimalDetailScreenTest {
         assertEquals("a1", selected)
         compose.onNodeWithTag("edit-a1").assertDoesNotExist()
     }
+
+    // HU-34: "Pesar" solo con permiso de captura y en un animal activo y propio, fuera del modo demo.
+    private fun openWeigh(value: AnimalDetail, onWeigh: ((String) -> Unit)? = {}, notice: String? = null) {
+        compose.setContent { AreteTheme { AnimalDetailContent(AnimalDetailState(false, value, onDate = day), {}, {}, {}, {},
+            onWeigh = onWeigh, notice = notice) } }
+    }
+    private fun real(animal: AnimalRecord = female, capture: Boolean = true) =
+        AnimalDetail(animal, "Rancho", "Desconocida", "Desconocido", false, false, canCapture = capture)
+    @Test fun weighButtonOpensWeighingForActiveOwnAnimal() {
+        var weighed: String? = null
+        openWeigh(real(), onWeigh = { weighed = it })
+        compose.onNodeWithTag("detail-weigh").assertIsDisplayed().assertTextEquals("Pesar").performClick()
+        assertEquals("a1", weighed)
+    }
+    @Test fun weighButtonNeedsCapturePermission() {
+        openWeigh(real(capture = false))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenInDemo() {
+        openWeigh(real().copy(isDemo = true))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenForSoldAnimal() {
+        openWeigh(real(female.copy(situation = AnimalSituation.entries.first { it != AnimalSituation.ACTIVE })))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenForExternalAnimal() {
+        openWeigh(real(female.copy(isExternal = true)))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenWithoutWeighingScreen() {
+        openWeigh(real(), onWeigh = null)
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighingNoticeIsShown() {
+        openWeigh(real(), notice = "Pesaje guardado.")
+        compose.onNodeWithTag("detail-notice").assertIsDisplayed().assertTextEquals("Pesaje guardado.")
+    }
 }
