@@ -7,7 +7,7 @@ import com.arete.app.data.local.entity.PendingOperationEntity
 
 @Database(
     entities = [PendingOperationEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

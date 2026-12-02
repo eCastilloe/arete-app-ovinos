@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.arete.app.ui.screens.animal.AnimalEditorScreen
+import com.arete.app.ui.screens.animal.AnimalDischargeScreen
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -17,10 +18,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.arete.app.ui.screens.animal.AnimalDetailScreen
+import com.arete.app.ui.screens.team.TeamScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
 import com.arete.app.ui.screens.inventory.InventoryScreen
 import com.arete.app.ui.screens.sabana.SabanaDestination
+import com.arete.app.ui.screens.genealogy.GenealogyScreen
 
 @Composable
 fun AreteNavHost(isLoggedIn: Boolean?) {
@@ -43,33 +46,73 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onAnimalRead = { animalId ->
                     navController.navigate(AppRoutes.animalDetail(animalId))
                 },
+                onTeam = { navController.navigate(AppRoutes.TEAM) { launchSingleTop = true } },
                 onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } },
                 onSabana = { navController.navigate(AppRoutes.SABANA) { launchSingleTop = true } }
             )
         }
+        composable(AppRoutes.TEAM) { TeamScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.INVENTORY) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("inventoryRefresh", 0L).collectAsState()
-            InventoryScreen(onHome = { navController.navigate(AppRoutes.HOME) { popUpTo(AppRoutes.INVENTORY) { inclusive = true }; launchSingleTop = true } },
-                onAdd = { navController.navigate(AppRoutes.animalEditor()) },
-                onEdit = { id -> navController.navigate(AppRoutes.animalEditor(id)) }, refreshKey = refresh)
+            val dischargeSaved by entry.savedStateHandle.getStateFlow("dischargeSaved", false).collectAsState()
+            // El aviso de baja se muestra una sola vez: se limpia al salir del inventario.
+            fun clearDischargeNotice() { entry.savedStateHandle["dischargeSaved"] = false }
+            InventoryScreen(onHome = { navController.navigate(AppRoutes.HOME) { popUpTo(navController.graph.id) { inclusive = true }; launchSingleTop = true } },
+                onAdd = { clearDischargeNotice(); navController.navigate(AppRoutes.animalEditor()) },
+                onOpen = { id -> clearDischargeNotice(); navController.navigate(AppRoutes.animalDetail(id)) }, refreshKey = refresh,
+                dischargeSaved = dischargeSaved)
         }
-        composable(AppRoutes.ANIMAL_EDITOR, arguments = listOf(navArgument("animalId") { defaultValue = "" })) {
-            AnimalEditorScreen(onBack = { navController.popBackStack() }, onSaved = {
-                navController.previousBackStackEntry?.savedStateHandle?.set("inventoryRefresh", System.nanoTime())
-                navController.popBackStack()
+        // Baja lógica (HU-22): al guardar regresa al inventario y avisa que la baja quedó registrada.
+        composable(
+            AppRoutes.ANIMAL_DISCHARGE,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })
+        ) {
+            AnimalDischargeScreen(onBack = { navController.popBackStack() }, onSaved = {
+                navController.navigate(AppRoutes.INVENTORY) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+                navController.currentBackStackEntry?.savedStateHandle?.set("dischargeSaved", true)
             })
         }
         composable(AppRoutes.SABANA) {
             SabanaDestination(onBack = { navController.popBackStack() })
         }
+        // Ficha del animal (HU-20). La abren el inventario y "Leer arete" (HU-53) por la misma ruta.
         composable(
             route = AppRoutes.ANIMAL_DETAIL,
             arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })
         ) { entry ->
-            AnimalDetailScreen(
-                animalId = entry.arguments?.getString(AppRoutes.ARG_ANIMAL_ID).orEmpty(),
-                onBack = { navController.popBackStack() }
-            )
+            val refresh by entry.savedStateHandle.getStateFlow("detailRefresh", 0L).collectAsState()
+            val backLabel = remember {
+                when (navController.previousBackStackEntry?.destination?.route) {
+                    AppRoutes.HOME -> "Volver a Inicio"
+                    AppRoutes.GENEALOGY -> "Volver a la familia"
+                    else -> "Volver al inventario"
+                }
+            }
+            AnimalDetailScreen(onBack = { navController.popBackStack() },
+                onHome = { navController.navigate(AppRoutes.HOME) { popUpTo(navController.graph.id) { inclusive = true }; launchSingleTop = true } },
+                onEdit = { id -> navController.navigate(AppRoutes.animalEditor(id)) },
+                onDischarge = { id -> navController.navigate(AppRoutes.animalDischarge(id)) },
+                onGenealogy = { id -> navController.navigate(AppRoutes.genealogy(id)) },
+                refreshKey = refresh, backLabel = backLabel)
+        }
+        composable(AppRoutes.ANIMAL_EDITOR, arguments = listOf(navArgument("animalId") { defaultValue = "" })) {
+            val backLabel = remember {
+                if (navController.previousBackStackEntry?.destination?.route == AppRoutes.ANIMAL_DETAIL)
+                    "Volver a la ficha" else "Volver al inventario"
+            }
+            AnimalEditorScreen(onBack = { navController.popBackStack() }, onSaved = {
+                runCatching { navController.getBackStackEntry(AppRoutes.INVENTORY) }.getOrNull()?.savedStateHandle?.set("inventoryRefresh", System.nanoTime())
+                navController.previousBackStackEntry?.savedStateHandle?.set("detailRefresh", System.nanoTime())
+                navController.popBackStack()
+            }, backLabel = backLabel)
+        }
+        composable(AppRoutes.GENEALOGY,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
+            GenealogyScreen(onBack = { navController.popBackStack() },
+                onAnimalClick = { id -> navController.navigate(AppRoutes.animalDetail(id)) { launchSingleTop = true } })
         }
     }
 

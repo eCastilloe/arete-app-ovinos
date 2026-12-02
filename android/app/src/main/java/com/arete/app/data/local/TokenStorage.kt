@@ -21,6 +21,8 @@ class TokenStorage(private val dataStore: DataStore<Preferences>) : SessionStore
     private val demoKey = booleanPreferencesKey("is_demo")
     private val userKey = stringPreferencesKey("current_user")
     private val sessionIdKey = stringPreferencesKey("session_id")
+    private val activeRanchKey = stringPreferencesKey("active_ranch_id")
+    private val ranchRevisionKey = longPreferencesKey("ranch_revision")
     private val gson = Gson()
 
     override val sessionFlow = dataStore.data.map(::readSession)
@@ -34,7 +36,9 @@ class TokenStorage(private val dataStore: DataStore<Preferences>) : SessionStore
             accessExpiresAt = preferences[accessExpiryKey] ?: return null,
             refreshExpiresAt = preferences[refreshExpiryKey] ?: return null,
             // Compatibilidad con sesiones anteriores a la incorporación de /auth/yo.
-            sessionId = preferences[sessionIdKey] ?: UUID.nameUUIDFromBytes(refreshToken.toByteArray()).toString()
+            sessionId = preferences[sessionIdKey] ?: UUID.nameUUIDFromBytes(refreshToken.toByteArray()).toString(),
+            activeRanchId = preferences[activeRanchKey],
+            ranchRevision = preferences[ranchRevisionKey] ?: 0
         )
         val storedUser = preferences[userKey] ?: return session
         return runCatching { session.withUser(gson.fromJson(storedUser, CurrentUserDto::class.java)) }
@@ -50,6 +54,8 @@ class TokenStorage(private val dataStore: DataStore<Preferences>) : SessionStore
             preferences[refreshExpiryKey] = session.refreshExpiresAt
             preferences[demoKey] = session.isDemo
             preferences[sessionIdKey] = session.sessionId
+            session.activeRanchId?.let { preferences[activeRanchKey] = it }
+            preferences[ranchRevisionKey] = session.ranchRevision
             if (session.userId != null) preferences[userKey] = gson.toJson(CurrentUserDto(session.userId, session.ranches))
         }
     }

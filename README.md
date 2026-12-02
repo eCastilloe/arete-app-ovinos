@@ -186,6 +186,17 @@ fun InventoryScreen(
 - Crea su DAO en `data/local/dao/`.
 - Agrégala a `entities = [...]` en `AppDatabase` y **sube `version`** en 1.
 
+### Cargar datos semilla (rama dev)
+
+Para probar con un rancho realista a partir de la Sábana: ver `docs/06_datos_semilla.md`.
+
+```bash
+pip install -r api/requirements-dev.txt
+cd api
+python -m scripts.semilla_sabana "SABANA OCT 2026 DORPER.xlsx" --solo-validar   # no toca la BD
+python -m scripts.semilla_sabana "SABANA OCT 2026 DORPER.xlsx"                  # carga; se puede reejecutar sin duplicar
+```
+
 ### Checklist de UI (Definition of Done)
 - Usa `AreteButton` (acción principal, una por pantalla, abajo) y `AreteSecondaryButton`: ya miden ≥56 dp.
 - Usa los estilos de `MaterialTheme.typography`: ninguno baja de 16 sp. No pongas `fontSize` a mano.
@@ -275,3 +286,9 @@ Para restaurar:
 2. `gpg --decrypt --output arete.dump arete_FECHA.dump.gpg` (pide la contraseña de respaldos; la tienen Emmanuel y Felipe).
 3. Restaura en una rama nueva de Neon, nunca encima de production:
    `pg_restore --no-owner --dbname "<URL de la rama nueva>" arete.dump`
+
+## Ensayo de demo y cierre (HU-58)
+
+- `api/scripts/ensayo_demo.py`: recorre parto con foto → panel de la Asociación → Sábana **contra Render** (rechaza localhost). Por defecto solo lee; `--registrar-parto` crea un parto real.
+- `api/scripts/respaldo_vispera.sh`: dispara el respaldo de HU-06 y descarga el `.dump.gpg` en `respaldos/` (ignorado por git).
+- Guion de la demo, revisión de facturación $0 y plan B: [docs/hu58_demo_y_cierre.md](docs/hu58_demo_y_cierre.md).

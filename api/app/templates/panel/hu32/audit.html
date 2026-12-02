@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "hu32/components.html" import ranch_heading, error_message, comparison with context %}
+{% block title %}Bitácora del parto · Arete{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('panel_static', path='hu32/views.css') }}">
+<section class="hu32-view hu32-audit">
+  {{ ranch_heading('Bitácora del parto', 'Consulta qué cambió, por qué se autorizó y cuál fue la evidencia. El registro original se conserva.') }}
+  {% if error %}
+    {{ error_message(error) }}
+  {% elif audit %}
+    <div class="hu32-section-heading">
+      <h2>{{ audit.birth_label }}</h2>
+      <p>{{ audit.total }} {{ 'movimiento' if audit.total == 1 else 'movimientos' }} en la bitácora</p>
+    </div>
+    {% if audit.entries %}
+      {% for entry in audit.entries %}
+      <article class="hu32-entry" aria-labelledby="entry-{{ loop.index }}-title">
+        <div class="hu32-entry-heading">
+          <h2 id="entry-{{ loop.index }}-title">{{ entry.type_label }}</h2>
+          <p>Aplicado: <strong>{{ entry.applied_at or 'Sin fecha de aplicación' }}</strong></p>
+        </div>
+        <dl class="hu32-metadata">
+          <div><dt>Aprobó</dt><dd>{{ entry.approver or 'Sin aprobador registrado' }}</dd></div>
+          <div><dt>Fecha de aprobación</dt><dd>{{ entry.approved_at or 'Sin fecha de aprobación' }}</dd></div>
+        </dl>
+        <div class="hu32-reason">
+          <h3>Motivo</h3>
+          <p>{{ entry.reason or 'Sin motivo registrado' }}</p>
+        </div>
+        {% if entry.rows %}
+          {{ comparison(entry.rows, 'Datos del parto', 'birth-' ~ loop.index) }}
+        {% else %}
+        <p class="hu32-muted">Este movimiento no contiene cambios en los datos del parto.</p>
+        {% endif %}
+        {% if entry.lamb_rows %}
+          {{ comparison(entry.lamb_rows, 'Crías', 'lambs-' ~ loop.index) }}
+        {% endif %}
+        <h3>Evidencia</h3>
+        {% if entry.photos %}
+        <ul class="hu32-photos">
+          {% for photo in entry.photos %}
+          <li>
+            <figure>
+              {% if photo.url %}
+              <img src="{{ photo.url }}" alt="Foto de evidencia {{ loop.index }} del movimiento" loading="lazy" referrerpolicy="no-referrer">
+              {% else %}
+              <div class="hu32-photo-unavailable"><span>Foto no disponible</span></div>
+              {% endif %}
+              <figcaption>{{ photo.state_label }}</figcaption>
+            </figure>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="hu32-muted">No hay fotos de evidencia disponibles para este movimiento.</p>
+        {% endif %}
+      </article>
+      {% endfor %}
+      <div class="hu32-pagination">
+        <p>Mostrando {{ audit.start }}–{{ audit.end }} de {{ audit.total }} movimientos</p>
+        <nav aria-label="Páginas de la bitácora">
+          {% if audit.previous_url %}
+          <a class="hu32-page-link" href="{{ audit.previous_url }}" rel="prev">Anterior</a>
+          {% else %}<span class="hu32-page-link hu32-page-disabled" aria-disabled="true">Anterior</span>{% endif %}
+          {% if audit.next_url %}
+          <a class="hu32-page-link" href="{{ audit.next_url }}" rel="next">Siguiente</a>
+          {% else %}<span class="hu32-page-link hu32-page-disabled" aria-disabled="true">Siguiente</span>{% endif %}
+        </nav>
+      </div>
+    {% else %}
+    <section class="hu32-notice">
+      <h2>Este parto todavía no tiene movimientos en la bitácora</h2>
+      <p>Cuando haya una corrección o un alta extemporánea, podrás consultar aquí sus datos y evidencia.</p>
+    </section>
+    {% endif %}
+  {% else %}
+  <section class="hu32-notice">
+    <h2>No hay un parto seleccionado</h2>
+    <p>Abre la bitácora desde el detalle de un parto del rancho activo.</p>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

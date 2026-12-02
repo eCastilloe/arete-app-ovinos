@@ -8,6 +8,7 @@ venv/
 
 # Android
 .gradle/
+.kotlin/
 local.properties
 .idea/
 *.iml
@@ -21,3 +22,6 @@ captures/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# HU-58: respaldos descargados de la BD (cifrados, pero nunca al repo)
+respaldos/
