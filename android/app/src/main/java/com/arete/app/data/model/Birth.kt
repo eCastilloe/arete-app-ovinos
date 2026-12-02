@@ -31,8 +31,12 @@ data class LambDraft(
     val alive: Boolean = true
 )
 
-/** Foto ya comprimida y guardada en el celular. El hash y el tamaño los pide la API (FotoCrear). */
-data class BirthPhoto(val path: String, val sizeBytes: Int, val sha256: String)
+/**
+ * Foto ya comprimida y guardada en el celular. El hash y el tamaño los pide la API (FotoCrear).
+ * El id se fija al tomarla: un reintento manda la misma foto y el servidor no la duplica.
+ */
+data class BirthPhoto(val path: String, val sizeBytes: Int, val sha256: String,
+                      val id: String = java.util.UUID.randomUUID().toString())
 
 data class BirthForm(
     val motherId: String? = null,
@@ -73,9 +77,15 @@ data class BirthContext(
     }
 }
 
-/** Resultado del guardado. En HU-25 es simulado: nada se envía al servidor. */
+/**
+ * Resultado del guardado. [simulated]: HU-25, nada se envió. [queued]: sin señal, quedó en la
+ * cola del celular (CU-05 7a). [photoPending]: el parto ya está en el servidor pero la foto
+ * todavía no se sube; se reintenta sola. [lambFolios]: folios que asignó el servidor a las vivas.
+ */
 data class BirthReceipt(val id: String, val motherFolio: String, val birthType: String,
-                        val bornCount: Int, val liveCount: Int, val simulated: Boolean)
+                        val bornCount: Int, val liveCount: Int, val simulated: Boolean = false,
+                        val queued: Boolean = false, val photoPending: Boolean = false,
+                        val lambFolios: List<String> = emptyList())
 
 /** Claves de error por campo; las crías usan `lamb-<índice>-<campo>`. */
 object BirthField {
@@ -179,5 +189,39 @@ fun validateBirth(form: BirthForm, context: BirthContext, today: LocalDate): Map
     when {
         photo == null -> put(BirthField.PHOTO, "Toma la foto de las crías con la madre.")
         photo.sizeBytes > MAX_BIRTH_PHOTO_BYTES -> put(BirthField.PHOTO, "La foto pesa más de 500 KB. Vuelve a tomarla.")
+    }
+}
+
+/**
+ * HU-26: cuerpo de POST /ranchos/{id}/partos (PartoCrear). Es el mismo que va en la cola sin
+ * señal (HU-41 usa el mismo esquema). Solo se llama con un formulario ya validado.
+ */
+fun BirthForm.apiBody(birthId: String, capturedAt: String): com.google.gson.JsonObject {
+    val photo = requireNotNull(photo) { "El parto requiere foto" }
+    return com.google.gson.JsonObject().apply {
+        addProperty("id", birthId)
+        addProperty("madre_id", requireNotNull(motherId))
+        addProperty("fecha_parto", requireNotNull(parseBirthDate(date)).toString())
+        addProperty("semental_id", sireId)
+        addProperty("metodo_concepcion", method?.code)
+        addProperty("capturado_en", capturedAt)
+        add("crias", com.google.gson.JsonArray().apply {
+            lambs.forEach { lamb ->
+                add(com.google.gson.JsonObject().apply {
+                    addProperty("sexo", if (lamb.sex == AnimalSex.FEMALE) "H" else "M")
+                    addProperty("nacio_vivo", lamb.alive)
+                    addProperty("peso_nacimiento_kg", parseLambWeight(lamb.weightKg))
+                    addProperty("color", lamb.color.trim().ifEmpty { null })
+                })
+            }
+        })
+        add("fotos", com.google.gson.JsonArray().apply {
+            add(com.google.gson.JsonObject().apply {
+                addProperty("id", photo.id)
+                addProperty("sha256", photo.sha256)
+                addProperty("mime", "image/jpeg")
+                addProperty("tamano_bytes", photo.sizeBytes)
+            })
+        })
     }
 }
