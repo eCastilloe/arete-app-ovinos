@@ -27,7 +27,9 @@ data class AnimalDetail(
     /** HU-42: sin señal, la ficha sale de la copia guardada en este momento. */
     val savedOfflineAt: java.time.Instant? = null,
     /** HU-43: estado de sincronización de lo capturado en este celular para este animal. */
-    val syncBadge: SyncBadge? = null
+    val syncBadge: SyncBadge? = null,
+    /** HU-25: puede registrar partos (puede_capturar), que es distinto de editar la ficha (HU-12). */
+    val canCapture: Boolean = false
 ) {
     /** Tiene un alta o edición que todavía no llega al servidor. */
     val pendingSync: Boolean get() = syncBadge?.state == SyncState.PENDING
