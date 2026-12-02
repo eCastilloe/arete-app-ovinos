@@ -20,6 +20,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.arete.app.ui.screens.animal.AnimalDetailScreen
+import com.arete.app.ui.screens.birth.BirthWizardScreen
 import com.arete.app.ui.screens.team.TeamScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
@@ -99,6 +100,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onEdit = { id -> navController.navigate(AppRoutes.animalEditor(id)) },
                 onDischarge = { id -> navController.navigate(AppRoutes.animalDischarge(id)) },
                 onGenealogy = { id -> navController.navigate(AppRoutes.genealogy(id)) },
+                onBirth = { id -> navController.navigate(AppRoutes.birthWizard(id)) },
                 onWeigh = { id -> entry.savedStateHandle["weighingNotice"] = null; navController.navigate(AppRoutes.animalWeighing(id)) },
                 notice = weighingNotice, refreshKey = refresh, backLabel = backLabel)
         }
@@ -111,6 +113,14 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                         "Pesaje guardado en el celular; se enviará cuando haya señal." else "Pesaje guardado."
                     detail["detailRefresh"] = System.nanoTime()
                 }
+                navController.popBackStack()
+            })
+        }
+        // Asistente de parto (HU-25): al terminar regresa a la ficha de la madre y la recarga.
+        composable(AppRoutes.BIRTH_WIZARD,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
+            BirthWizardScreen(onExit = { navController.popBackStack() }, onDone = {
+                navController.previousBackStackEntry?.savedStateHandle?.set("detailRefresh", System.nanoTime())
                 navController.popBackStack()
             })
         }

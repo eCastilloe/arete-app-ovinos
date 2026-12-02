@@ -28,7 +28,7 @@ data class AnimalDetail(
     val savedOfflineAt: java.time.Instant? = null,
     /** Tiene un alta o edición que todavía no llega al servidor. */
     val pendingSync: Boolean = false,
-    /** HU-34: puede registrar pesajes (puede_capturar), que es distinto de editar la ficha (HU-12). */
+    /** HU-25 y HU-34: puede registrar partos y pesajes (puede_capturar), que es distinto de editar la ficha (HU-12). */
     val canCapture: Boolean = false
 )
 
