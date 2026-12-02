@@ -34,6 +34,10 @@ def client(monkeypatch):
         assert kwargs["headers"]["Authorization"].startswith("Bearer ")
         parsed = urlsplit(path)
         query = parse_qs(parsed.query)
+        if parsed.path == "/auth/yo":
+            return httpx.Response(200, json={"ranchos": [
+                {"rancho_id": ranch["id"], "puede_corregir": True}
+                for ranch in RANCHES.values()]})
         for key, ranch in RANCHES.items():
             if parsed.path == f"/partos/{ranch['birth_id']}/bitacora":
                 return httpx.Response(200, json=audit_page(
@@ -107,7 +111,7 @@ def test_ranch_switch_uses_existing_csrf_and_rejects_old_birth(client):
     assert 'class="hu32-entry"' not in old_birth.text
     assert "La Esperanza" in old_birth.text
     new_list = client.get("/panel/partos")
-    assert f"/ranchos/{RANCHES['b']['id']}/partos?" in client.calls[-1][1]
+    assert any(f"/ranchos/{RANCHES['b']['id']}/partos?" in path for _, path, _ in client.calls)
     assert RANCHES["a"]["birth_id"] not in new_list.text
 
 

@@ -1,128 +1,92 @@
 # HU-30 · Formularios de corrección y alta extemporánea
 
-Estado: **avance listo para revisión, pendiente de validación real y HU-28**.
-Tarjeta: https://trello.com/c/eBp5ZUpe · PR: https://github.com/eCastilloe/arete-app-ovinos/pull/35
+Actualizado: **2 de diciembre de 2026**. Estado: **integración disponible para revisión; validación real y demostración pendientes**.
 
-## Correcciones del 30 de noviembre de 2026
+Tarjeta: https://trello.com/c/eBp5ZUpe
 
-Se incorporó `origin/main` (`cab2386`), que incluye el panel HU-16 aprobado.
-El alta extemporánea ya está montada en la aplicación real, en
-`GET /panel/altas-extemporaneas`. Se abre desde «Registrar un parto atrasado» en
-Mis ranchos. Extiende `base.html` y usa `panel.pagina_con_sesion`, por lo que hereda
-la cabecera y el selector del equipo. No crea otro login ni otras cookies.
+El alta extemporánea del PR #35 ya está integrada en `main`. Esta segunda entrega parte de `e575daf` e incorpora el formulario de corrección al contrato de HU-28, también integrado. La espera de HU-28 descrita en versiones anteriores de este documento queda resuelta. No se modifican sus reglas, transacciones ni auditoría.
 
-- Consulta madres activas del rancho por la API de animales, con paginación.
-- Obtiene la sesión con HU-16 y vuelve a comprobar `puede_corregir` del rancho
-  activo en `/auth/yo` en cada operación. No deduce permisos del nombre del rol.
-- La fecha del formulario viene del servidor (`hoy_jalisco`, México).
-- Envía JSON a rutas concretas del panel con CSRF y una referencia al rancho que
-  abrió el formulario. Si otra pestaña cambió de rancho, rechaza el envío antes
-  de escribir. La ruta de la API se construye con el rancho autorizado del
-  servidor, nunca con un rancho proporcionado por el cuerpo del cliente.
-- La API HU-29 conserva sus propias validaciones, permisos y transacción.
-- Después del alta, el puente de fotos coteja el parto, rancho, corrección y foto
-  antes de pedir firma o confirmar. Solo entrega firmas PUT del origen HTTPS
-  configurado en `SUPABASE_URL`, con el encabezado `content-type` esperado.
-- El navegador sube los mismos bytes y hash comprometidos, sin cookies ni Bearer
-  a Storage. Rechaza redirecciones, firmas vencidas y otros orígenes.
-- CSP autoriza únicamente `self` y el origen concreto de Supabase para conexión
-  e imagen; `blob:` se permite para la vista previa, sin comodines.
-- Ante 401 de sesión o API se borran las cookies del panel y se vuelve a su login.
-- La marca «Alta extemporánea» aparece en el resultado confirmado. Si falla la
-  foto, conserva el parto y permite reintentar únicamente su evidencia.
+## Comportamiento entregado
 
-**Corrección sigue deshabilitada (`correction_available=false`)**: HU-28 todavía
-no tiene contrato integrado. No se usa PUT/PATCH de partos bloqueados para evadirlo.
+Desde **Partos y bitácora**, **Corregir parto** abre los datos actuales. Permite cambiar madre, fecha o crías, consultar los originales, retirar/restaurar crías y revisar un resumen antes de confirmar. Conserva los órdenes originales (por ejemplo, 1, 3 y 5), observaciones y folios de las fichas existentes. El alta atrasada mantiene su formulario en `/panel/altas-extemporaneas`.
 
-## Archivos principales
+- Motivo recortado de 10–1000 caracteres y foto JPEG/WebP de hasta 5 MiB obligatorios. Sin cambios o sin confirmación explícita no permite guardar.
+- Cambiar cualquier dato invalida la confirmación previa.
+- Solicita la corrección a HU-28, firma/sube/confirma la evidencia y después aplica. Solo muestra **Corregido** con una respuesta aplicada verificada.
+- Si falla la foto, conserva la solicitud conocida y consulta su estado antes de continuar. Si se pierde la respuesta de aplicar, recupera el resultado desde la consulta de estado; no repite automáticamente la escritura.
+- El resultado enlaza la bitácora existente HU-31/HU-32. Anulación de crías e instantáneas originales siguen a cargo de HU-28.
+- El lector de partos incluye ahora `crias[].observaciones` (opcional, valor predeterminado `null`). Es aditivo y evita borrar notas al enviar la propuesta completa de crías. No hay migración de BD.
 
-- `api/app/routers/panel_hu30.py`: páginas, contexto autorizado y puente acotado.
-- `api/app/templates/panel/hu30/birth_form.html`: formulario con cabecera común.
-- `api/app/static/panel/hu30/panel-transport.mjs`: CSRF, rutas del panel y PUT firmado.
-- `api/app/static/panel/hu30/panel.mjs`: conecta formulario, servicio y transporte.
-- `api/app/static/panel/hu30/form.mjs`, `domain.mjs`, `late-birth-service.mjs`:
-  validación, foto/hash y reintento de evidencia, conservados de la entrega inicial.
-- `api/tests/test_hu30_panel.py`: rutas reales del panel con respuestas API sustituidas.
-- `api/tests/hu30_panel_preview.py`: QA local de esas rutas, sin BD ni Storage reales.
+## Sesión, permisos y rutas
 
-## Cómo probar
+Reutiliza sesión, cookies, login, cabecera y selector de HU-16. El servidor consulta `puede_corregir` en `/auth/yo` para el rancho activo; no confía en el rol mostrado por el navegador. El listado usa el mismo permiso para mostrar el enlace. Cada escritura exige CSRF y el rancho que abrió el formulario. También se coteja el rancho al consultar estado, por si otra pestaña cambió la selección.
 
-Desde `api/`, con las dependencias existentes de `requirements-dev.txt`:
+Rutas internas del panel (excluidas de OpenAPI igual que las demás páginas):
+
+| Método | Ruta | API existente que consume |
+|---|---|---|
+| GET | `/panel/correcciones/partos/{parto}` | detalle del parto y madres |
+| POST | `/panel/correcciones/partos/{parto}` | `POST /partos/{parto}/correcciones` |
+| GET | `/panel/correcciones/{correccion}` | `GET /correcciones/{correccion}` |
+| POST | `/panel/correcciones/{correccion}/firma` | `POST /fotos/firma` |
+| POST | `/panel/correcciones/{correccion}/fotos/{foto}/confirmar` | `POST /fotos/{foto}/confirmar` |
+| POST | `/panel/correcciones/{correccion}/aplicar` | `POST /correcciones/{correccion}/aplicar` |
+
+No hay proxy genérico ni JWT en JavaScript. Se verifican parto, corrección, tipo y foto. Las firmas PUT deben pertenecer al origen HTTPS de `SUPABASE_URL`, con método, MIME e identidad esperados. El navegador sube los bytes cuyo hash se declaró, sin cookies ni Bearer a Storage. La CSP permite solo ese origen, `self` y `blob:` para la vista previa. Un 401 limpia las cookies y vuelve al login común.
+
+## Pruebas automáticas
+
+Con Python 3.12 y `api/requirements-dev.txt`, desde `api/`:
 
 ```powershell
-python -m pytest tests/test_hu30_panel.py tests/test_hu30_templates.py tests/test_hu16_panel.py -q
+# Limita la espera de la BD local ficticia de test_salud; no habilita BD real.
+$env:PGCONNECT_TIMEOUT = '2'
 python -m pytest -q
 node --test tests/hu30/*.test.mjs
 ```
 
-**Resultados locales:** 181 pruebas Python aprobadas y 131 omitidas por requerir
-BD. Las 31 nuevas de las rutas HU-30 pasan. Node: 28 aprobadas (6 nuevas del
-transporte). El workflow existente ejecuta pytest; Node se ejecutó localmente.
+Resultado final local: **430 Python aprobadas / 197 omitidas**, **51 Node aprobadas**; `git diff --check` correcto. Las 197 omisiones necesitan BD real. Se agregaron 49 pruebas de rutas de corrección y 23 de cliente/transporte. Pasan HU-30, HU-32 y el flujo de alta anterior.
 
-Las pruebas cubren sesión y CSRF, rechazo de usuarios no Asociación, capacidad
-revocada, rancho cambiado, fecha del servidor, contrato de alta y evidencia,
-fotos de otro parto/rancho, origen firmado distinto, 401/403/404/503 y eliminación
-de cookies. **Usan dobles de API/BD: no certifican RLS, Neon ni una cuenta real**.
+Cobertura: CSRF/sesión, permiso revocado, cambio de rancho, identidad de parto/corrección/foto, madre histórica dada de baja, notas y órdenes conservados, origen firmado distinto, doble envío, resultado desconocido, reintentos y respuestas 401/403/404/409/422/503. La revisión independiente no encontró bloqueos nuevos. **Los dobles de API no certifican Neon/RLS ni Storage.**
 
-Para revisar la integración visual sin credenciales ni escritura real:
+La primera ejecución general quedó esperando la conexión de `test_salud` a localhost. Se canceló y se repitió con el límite anterior; esa ejecución terminó en 9.19 segundos. No se cambió código de salud ni de BD. El workflow `pytest (api)` ejecuta Python; las pruebas Node se ejecutaron localmente.
+
+## Revisión visual reproducible
 
 ```powershell
-python -m uvicorn tests.hu30_panel_preview:app --host 127.0.0.1 --port 8130
+python -m uvicorn tests.hu30_correction_preview:app --host 127.0.0.1 --port 8131
 ```
 
-Abrir http://127.0.0.1:8130/__preview. Muestra un aviso permanente de API simulada.
-Es la cabecera, selector, formulario y rutas reales del panel, con madres ficticias
-y respuesta simulada de alta. La firma devuelve 503 a propósito para revisar la
-conservación del alta y el reintento; no se envía ninguna foto ni se llama a Neon.
-Este host es exclusivo de pruebas y no debe desplegarse.
+Abrir `http://127.0.0.1:8131/__preview`. Es el formulario, transporte y rutas reales con API y almacenamiento sustituidos en memoria. El aviso y botón **Usar foto ficticia de prueba** existen solo en este host de `tests/`. No debe desplegarse. No usa BD, cuentas ni fotos reales.
 
-La revisión aislada de corrección/originales de la entrega inicial sigue disponible:
+Ensayos observados en navegador:
 
-```powershell
-python -m uvicorn tests.hu30_preview:app --host 127.0.0.1 --port 8030
-```
+1. Datos originales visibles; madre, fecha y crías editables. Retirar la tercera cría conserva órdenes 1 y 3. Sin foto o sin confirmar, Guardar sigue deshabilitado.
+2. `?scenario=photo-fail`: falla la primera firma; muestra **Corrección pendiente de confirmar**. **Consultar estado y continuar** termina la misma solicitud y muestra **Corregido**, con dos crías.
+3. Bitácora: tres → dos crías, Registrado → Corregido; cría 5 retirada con original conservado; nota **Vigilar lactancia** intacta en cría 1.
+4. `?scenario=lost-apply`: cambio de madre y fecha; la aplicación se guarda pero su respuesta se pierde. El cliente consulta estado y muestra el resultado. El registro del host contiene un solo POST de solicitud y uno de aplicación.
+5. Tras confirmar, cambiar la fecha desmarca la confirmación y bloquea Guardar.
+6. Cambiar a Rancho B impide ver la bitácora del A. `?scenario=denied` rechaza el formulario con 403. Esto verifica interfaz y puente con API simulada.
+7. Volver al listado muestra **Corregido** y **Corregir parto** para la sesión de prueba con permiso.
 
-Incluye madre, fecha, crías, retirar/restaurar originales, motivo recortado de
-10–1000 caracteres, JPG/WebP de hasta 5 MiB y peso opcional mayor que 0 y menor
-que 15 kg. Es una simulación local; no acredita una corrección real de HU-28.
+Capturas del ensayo local; no acreditan datos reales ni despliegue:
 
-Para probar el panel con la API y BD autorizadas por el equipo:
+![Corrección confirmada con dos crías, usando API simulada](evidence/hu30/correccion-confirmada.jpg)
 
-```powershell
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
+![Bitácora simulada con originales y observaciones conservados](evidence/hu30/bitacora-original.jpg)
 
-Entrar en `/panel/login` con una cuenta de Técnico, elegir el rancho de pruebas y
-abrir el alta atrasada desde Mis ranchos. Las variables existentes de BD/JWT y
-Supabase se configuran fuera de Git; no se incluyen credenciales en esta entrega.
+La bitácora muestra **Foto no disponible** porque el host no simula el GET de URL de lectura de Storage. Sí verifica firma/bytes/hash/confirmación simulados; no se declara probada la visualización de una foto real.
 
-## Pendientes para cerrar la HU
+![Cambio de rancho bloquea el historial anterior en el ensayo local](evidence/hu30/rancho-distinto.jpg)
 
-1. Aprobar e integrar el PR; Render despliega `main`, por lo que las nuevas rutas
-   aún no están publicadas con solo subir esta rama.
-2. Con una cuenta de Técnico y un rancho de prueba autorizados: registrar un alta
-   de mes cerrado con foto real, verificar marca y auditoría, PUT/CORS de Supabase,
-   productor/encargado rechazados y otro rancho rechazado. Guardar capturas sin tokens.
-3. Integrar HU-28 cuando el equipo entregue su contrato para solicitar/aprobar
-   correcciones, conservar original, anular crías y demostrar la marca «Corregido».
-4. Demostración al Scrum Master y actualización final de criterios en Trello.
+Escenarios adicionales: `apply-fail` e `inactive-mother`. Cada visita a `/__preview` reinicia los datos ficticios. El host anterior de alta (`tests.hu30_panel_preview`) se conserva.
 
-El borrador y la foto viven en memoria. Si se cierra la página con evidencia
-pendiente, falta recuperación desde un detalle persistente. Si se pierde la
-respuesta del POST después de que el servidor guardó, el UUID se conserva, pero
-no se recupera automáticamente: el GET actual omite motivo/hash para comparar
-la captura completa. Revisar el registro antes de repetirla. No se declara
-resuelto ninguno de esos casos.
+## Límites y pendientes para cerrar la historia
 
-La tarjeta permanece **En Progreso** y el PR **listo para revisión**, sin afirmar
-que los criterios de integración real, despliegue o demostración están completos.
+- **Estado pendiente en memoria:** mantener abierta la página hasta confirmar. Cerrar/recargar pierde archivo y contexto. Otra corrección pendiente devuelve `CORRECCION_EN_CURSO`; esta UI no ofrece recuperación persistente ni rechazo de solicitudes anteriores. No adopta/aplica una propuesta ajena automáticamente.
+- Si la respuesta de **crear** se pierde antes de conocer el ID, no reenvía: pide consultar el registro. La recuperación automática probada corresponde a una solicitud ya conocida, especialmente a la respuesta de **aplicar**.
+- La recuperación histórica del alta atrasada después de cerrar o perder la respuesta del POST no se amplía en esta entrega.
+- Faltan aprobación, integración/despliegue por el equipo y cuenta de Técnico con rancho de pruebas autorizado para probar API/Neon/Supabase: corrección con foto real, permisos de productor/encargado, aislamiento de otro rancho, persistencia, marca y bitácora tras volver a entrar.
+- Falta demostrar los criterios al Scrum Master. Android no cambia en este PR; esta historia se verifica en el panel web, no en el emulador.
 
-## Revisión visual de la integración
-
-Se observó en el navegador la cabecera compartida, las madres del transporte de
-prueba, la validación del formulario y la vista previa de la foto. Guardar quedó
-deshabilitado sin foto y habilitado al completar los datos. Una sesión vencida
-regresó al login común. El selector de archivos del entorno de revisión se
-interrumpió al repetir el ensayo: no se acredita aquí un guardado visual completo
-con las rutas nuevas. Alta/firma/reintento siguen cubiertos por las pruebas
-automáticas; la validación con Técnico y Supabase reales sigue pendiente.
+El avance se publica **listo para revisión**, sin fusionarlo ni marcar la HU terminada. Trello refleja los criterios funcionales demostrados localmente; el criterio de acceso real Asociación/Técnico y la DoD siguen pendientes.

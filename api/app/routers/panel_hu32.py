@@ -96,12 +96,18 @@ async def births_page(request: Request, pagina: int = Query(1, ge=1),
     session, redirect = await panel.sesion_o_salida(request)
     if redirect:
         return redirect
-    births, error = [], None
+    births, error, can_correct = [], None, False
     try:
         ranch = active_ranch(session)
         raw = await reader_for(request, session)._get(
             f"/ranchos/{ranch.id}/partos?pagina={pagina}&tamano={tamano}")
         births = TypeAdapter(list[PartoResumen]).validate_python(raw)
+        # HU-30: el enlace usa el permiso real para ESTE rancho; la ruta de
+        # corrección vuelve a comprobarlo en cada consulta y escritura.
+        permissions = await reader_for(request, session)._get("/auth/yo")
+        can_correct = any(row.get("rancho_id") == str(ranch.id)
+                          and row.get("puede_corregir") is True
+                          for row in permissions.get("ranchos", []))
     except ValidationError:
         error = PanelError(502, "La lista de partos no tiene el formato esperado.")
     except PanelError as exc:
@@ -109,7 +115,8 @@ async def births_page(request: Request, pagina: int = Query(1, ge=1),
     previous = f"/panel/partos?{urlencode({'pagina': pagina - 1, 'tamano': tamano})}" if pagina > 1 else None
     following = f"/panel/partos?{urlencode({'pagina': pagina + 1, 'tamano': tamano})}" if len(births) == tamano else None
     return render(request, "hu32/births.html", session, error, births=births,
-                  format_date=format_date, previous_url=previous, next_url=following)
+                  format_date=format_date, previous_url=previous, next_url=following,
+                  can_correct=can_correct)
 
 
 @router.get("/partos/{birth_id}/bitacora", include_in_schema=False)
