@@ -18,9 +18,9 @@ interface AlertApiService {
         @Query("tamano") pageSize: Int = 1000, @Query("situacion") situation: String = "activo",
         @Query("categoria") category: String = "cria_lactante"): AlertAnimalPageDto
 
-    /** HU-41: la fila de parametros_rancho (días de aviso, días de destete y zona) llega por el pull. */
-    @GET("sync/pull")
-    suspend fun pull(@Query("rancho_id") ranchId: String, @Query("desde") since: Long): AlertPullDto
+    /** #53: días de aviso de parto y de destete y zona horaria; sin fila, los valores por omisión. */
+    @GET("ranchos/{ranchId}/parametros")
+    suspend fun parameters(@Path("ranchId") ranchId: String): JsonObject
 }
 
 data class ExpectedBirthDto(
@@ -46,11 +46,4 @@ data class AlertAnimalDto(
     @SerializedName("situacion") val situation: String?,
     @SerializedName("fecha_nacimiento") val birthDate: String?,
     @SerializedName("es_externo") val isExternal: Boolean
-)
-
-data class AlertPullDto(
-    @SerializedName("rancho_id") val ranchId: String,
-    @SerializedName("hasta") val until: Long,
-    @SerializedName("hay_mas") val hasMore: Boolean,
-    @SerializedName("tablas") val tables: Map<String, List<JsonObject>>?
 )

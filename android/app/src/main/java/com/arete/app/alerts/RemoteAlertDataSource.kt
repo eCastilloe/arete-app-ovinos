@@ -65,22 +65,15 @@ class RemoteAlertDataSource(
         return AlertInput(ranchId, births, lambs, settings, zone)
     }
 
-    /** Busca la fila del rancho en el pull; si no llega, se usan los valores por omisión de la BD. */
+    /** Parámetros del rancho (#53). Sin fila propia, la API ya regresa los valores por omisión de la BD. */
     private suspend fun settings(ranchId: String): Pair<AlertSettings, ZoneId> {
-        var since = 0L
-        repeat(MAX_PULL_PAGES) {
-            val page = api.pull(ranchId, since)
-            check(page.ranchId == ranchId) { "Pull de otro rancho" }
-            page.tables?.get("parametros_rancho")?.firstOrNull { it.text("rancho_id") == ranchId }?.let { return parse(it) }
-            if (!page.hasMore) return AlertSettings() to DEFAULT_ZONE
-            since = page.until
-        }
-        return AlertSettings() to DEFAULT_ZONE
+        val row = api.parameters(ranchId)
+        check(row.text("rancho_id") == ranchId) { "Parámetros de otro rancho" }
+        return parse(row)
     }
 
     companion object {
         val DEFAULT_ZONE: ZoneId = ZoneId.of("America/Mexico_City")
-        private const val MAX_PULL_PAGES = 40
 
         /** Un valor fuera de rango no debería llegar (la BD lo impide); si llega, se usa el de omisión. */
         fun parse(row: JsonObject): Pair<AlertSettings, ZoneId> {

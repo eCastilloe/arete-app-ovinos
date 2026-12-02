@@ -29,10 +29,10 @@ class RemoteAlertDataSourceTest {
         {"id":"c-1","rancho_id":"r1","folio":"C-1","categoria":"cria_lactante","situacion":"activo","fecha_nacimiento":"2026-09-20","es_externo":false},
         {"id":"c-2","rancho_id":"r1","folio":"C-2","categoria":"cria_lactante","situacion":"activo","fecha_nacimiento":null,"es_externo":false},
         {"id":"c-3","rancho_id":"r1","folio":"C-3","categoria":"cria_lactante","situacion":"activo","fecha_nacimiento":"2026-09-01","es_externo":true}]}"""
-    private fun pull(since: String) = if (since == "0")
-        """{"rancho_id":"r1","desde":0,"hasta":500,"hay_mas":true,"tablas":{"animal":[{"id":"x"}],"parametros_rancho":[]}}"""
-    else """{"rancho_id":"r1","desde":500,"hasta":620,"hay_mas":false,"tablas":{"parametros_rancho":[
-        {"rancho_id":"r1","aviso_parto_dias_antes":7,"dias_alerta_destete":60,"zona_horaria":"America/Mexico_City"}]}}"""
+    // Respuesta de GET /ranchos/{id}/parametros (#53): el rancho está configurado a 60 días.
+    private var parameters = """{"rancho_id":"r1","zona_horaria":"America/Mexico_City","dias_gestacion":150,
+        "ventana_parto_dias":2,"aviso_parto_dias_antes":7,"dias_alerta_destete":60,"horas_gracia_sync":48,
+        "intervalo_min_partos":120}"""
 
     private class MemoryCache : AlertInputCache {
         val rows = mutableMapOf<String, String>()
@@ -62,7 +62,7 @@ class RemoteAlertDataSourceTest {
                 return MockResponse().setResponseCode(200).setBody(when {
                     path.startsWith("/ranchos/r1/partos-esperados") -> births
                     path.startsWith("/ranchos/r1/animales") -> lambs
-                    path.startsWith("/sync/pull") -> pull(request.requestUrl!!.queryParameter("desde")!!)
+                    path == "/ranchos/r1/parametros" -> parameters
                     else -> return MockResponse().setResponseCode(404)
                 })
             }
@@ -84,12 +84,20 @@ class RemoteAlertDataSourceTest {
         // Sin fecha de nacimiento o externa no hay aviso posible.
         assertEquals(listOf("C-1"), input.lambs.map { it.folio })
         assertTrue(input.lambs.single().isActive)
-        // La fila de parámetros llegó en la segunda página del pull.
+        // Los parámetros salen de una sola llamada a /parametros, no del pull del rancho.
         assertEquals(60, input.settings.weaningDays)
         assertEquals(7, input.settings.noticeDaysBeforeBirth)
         assertEquals(zone, input.zone)
         assertTrue(paths.any { it.startsWith("/ranchos/r1/animales") && "categoria=cria_lactante" in it && "situacion=activo" in it })
-        assertTrue(paths.any { it == "/sync/pull?rancho_id=r1&desde=500" })
+        assertEquals(1, paths.count { it == "/ranchos/r1/parametros" })
+        assertTrue(paths.none { it.startsWith("/sync/pull") })
+    }
+
+    @Test fun parametersOfAnotherRanchAreRejected() {
+        parameters = parameters.replace("\"rancho_id\":\"r1\"", "\"rancho_id\":\"otro\"")
+        // No se usan parámetros ajenos ni se guarda nada; la tarea diaria reintenta.
+        assertThrows(IllegalStateException::class.java) { runBlocking { source().load() } }
+        assertNull(cache.load("user-1", "r1"))
     }
 
     @Test fun movesEweToBirthPenOn19NovEvenWithoutInternet() = runBlocking {
