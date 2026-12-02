@@ -1,6 +1,7 @@
 package com.arete.app.sync
 
 import com.arete.app.data.local.dao.RanchSnapshotDao
+import com.arete.app.data.local.entity.PendingOperationEntity
 import com.arete.app.data.local.entity.RanchSnapshotEntity
 import com.arete.app.data.model.*
 import com.arete.app.data.remote.SnapshotApiService
@@ -177,6 +178,60 @@ class RanchSnapshotTest {
         val detail = OfflineAnimalDetailRepository({ throw UnknownHostException("sin señal") }, source).loadDetail("new-1")
         assertTrue(detail.pendingSync)
         assertEquals("M1", detail.motherLabel)
+    }
+
+    @Test fun rejectedCreateKeepsItsDataAndRejectedEditDoesNot() = runBlocking {
+        // CA-14.4: lo capturado no desaparece aunque el servidor lo rechace.
+        val repository = repository(page(1, 2, animal("m-1", "M1"), animal("a-1", "A1", version = 3)))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        enqueue("actualizar", "a-1", form.copy(clientId = "a-1", folio = "A1-RECHAZADO").apiBody(42, 3))
+        dao.rows.value.forEach { dao.saveResult(it.opId, PendingOperationEntity.STATUS_REJECTED, "DATOS_INVALIDOS", null, null) }
+
+        val copy = repository.load("user-1", "ranch-1")!!
+        assertEquals("SIN-SENAL", copy.detail("new-1")?.folio)
+        assertEquals(SyncState.REJECTED, copy.syncBadges["new-1"]?.state)
+        // La edición rechazada no cambia la ficha del servidor; solo lleva la marca con el motivo.
+        assertEquals("A1", copy.detail("a-1")?.folio)
+        assertEquals("el servidor no aceptó los datos capturados", copy.syncBadges["a-1"]?.reason)
+        assertTrue(copy.pendingIds.isEmpty())
+    }
+
+    @Test fun withSignalTheInventoryAddsWhatTheServerDoesNotHaveYet() = runBlocking {
+        val repository = repository(page(1, 1, animal("m-1", "M1")))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        enqueue("crear", "ya-subido", form.copy(clientId = "ya-subido", folio = "SUBIDO").apiBody(42, null))
+        dao.rows.value = dao.rows.value.map { if (it.entityId != "ya-subido") it
+            else it.copy(status = PendingOperationEntity.STATUS_SYNCED, resolvedAt = savedAt.toEpochMilli()) }
+        val server = InventorySnapshot("ranch-1", "Rancho Uno", listOf(
+            InventoryAnimal("m-1", "ranch-1", "M1", sex = AnimalSex.FEMALE, category = AnimalCategory.EWE, breed = "Dorper"),
+            InventoryAnimal("ya-subido", "ranch-1", "SUBIDO", sex = AnimalSex.FEMALE, category = AnimalCategory.EWE, breed = "Dorper")))
+
+        val inventory = LocalChangesInventoryRepository({ server }, repository, { "user-1" }).load()
+        assertEquals(listOf("M1", "SUBIDO", "SIN-SENAL"), inventory.animals.map { it.folio })
+        assertEquals(SyncState.PENDING, inventory.syncBadges["new-1"]?.state)
+        assertEquals(SyncState.SYNCED, inventory.syncBadges["ya-subido"]?.state)
+        // Otra sesión del celular no ve la cola de este usuario, y el modo demo queda igual.
+        assertEquals(2, LocalChangesInventoryRepository({ server }, repository, { "user-2" }).load().animals.size)
+        assertEquals(server.copy(isDemo = true),
+            LocalChangesInventoryRepository({ server.copy(isDemo = true) }, repository, { "user-1" }).load())
+    }
+
+    @Test fun withSignalTheDetailOfAnAnimalOnlyInThePhoneIsBuiltLocally() = runBlocking {
+        val repository = repository(page(1, 1, animal("m-1", "M1")))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        val notFound = AnimalDetailRepository { throw AnimalDetailNotFoundException() }
+        val detail = LocalChangesDetailRepository(notFound, { ranch }, repository, { "user-1" }).loadDetail("new-1")
+        assertEquals("SIN-SENAL", detail.animal.form.folio)
+        assertEquals("M1", detail.motherLabel)
+        assertTrue(detail.pendingSync)
+        // Lo que no está ni en el servidor ni en la cola sigue sin estar disponible.
+        assertThrows(AnimalDetailNotFoundException::class.java) {
+            runBlocking { LocalChangesDetailRepository(notFound, { ranch }, repository, { "user-1" }).loadDetail("no-existe") }
+        }
+        Unit
     }
 
     @Test fun editorCopyRespectsPermissionsAndMissingAnimals() = runBlocking {

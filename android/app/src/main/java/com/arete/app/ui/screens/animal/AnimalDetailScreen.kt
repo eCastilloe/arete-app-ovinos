@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arete.app.data.model.*
 import com.arete.app.ui.components.AreteButton
 import com.arete.app.ui.components.AreteSecondaryButton
+import com.arete.app.ui.components.SyncBadgeText
 import com.arete.app.ui.theme.*
 import com.arete.app.ui.screens.inventory.offlineNotice
 import kotlinx.coroutines.Dispatchers
@@ -83,8 +84,8 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         // HU-42: sin señal la ficha sale de la copia guardada del rancho.
                         offlineNotice(detail.savedOfflineAt)?.let { Text(it, color = AlertText,
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("detail-offline")) }
-                        if (detail.pendingSync) Text("Pendiente de enviar: se guardó en el celular y se enviará cuando haya señal.",
-                            color = AlertText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("detail-pending"))
+                        // HU-43: estado de lo capturado en este celular; cambia solo al sincronizar.
+                        detail.syncBadge?.let { SyncBadgeText(it, Modifier.testTag("detail-sync"), detailed = true) }
                         Column(Modifier.fillMaxWidth().background(if (female) FemaleBackground else MaleBackground,
                             MaterialTheme.shapes.medium).testTag(if (female) "detail-female" else "detail-male").padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {

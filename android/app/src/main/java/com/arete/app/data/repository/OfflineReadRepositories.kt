@@ -3,8 +3,11 @@ package com.arete.app.data.repository
 import com.arete.app.data.model.AnimalDetail
 import com.arete.app.data.model.AnimalEditorContext
 import com.arete.app.data.model.InventorySnapshot
+import com.arete.app.data.remote.dto.AnimalDetailDto
+import com.arete.app.data.remote.dto.InventoryAnimalDto
 import com.arete.app.data.remote.dto.RanchAccessDto
 import com.arete.app.data.repository.OfflineAnimalEditorRepository.Companion.isNetworkFailure
+import com.google.gson.Gson
 
 /*
  * HU-42, lectura sin señal: cada pantalla intenta la API como siempre y, solo si falla por falta de
@@ -36,7 +39,64 @@ class OfflineInventoryRepository(
         InventorySnapshot(ranch.ranchId, snapshot.ranchName,
             snapshot.inventory().filterNot { it.isExternal }.map { it.toInventoryAnimal() },
             canEdit = ranch.canEdit && snapshot.canEdit, savedOfflineAt = snapshot.savedAt,
-            pendingSyncIds = snapshot.pendingIds)
+            syncBadges = snapshot.syncBadges)
+    }
+}
+
+/**
+ * HU-43, con señal: el inventario de la API no sabe lo que sigue en la cola del celular. Aquí se
+ * agregan las altas que el servidor todavía no tiene (pendientes o rechazadas, para que lo capturado
+ * no desaparezca) y el estado de cada animal. Sin señal, la copia ya trae ambas cosas.
+ */
+class LocalChangesInventoryRepository(
+    private val delegate: InventoryRepository,
+    private val snapshots: RanchSnapshotRepository,
+    private val userId: suspend () -> String?
+) : InventoryRepository {
+    override suspend fun load(): InventorySnapshot {
+        val inventory = delegate.load()
+        if (inventory.isDemo) return inventory
+        val user = userId() ?: return inventory
+        val present = inventory.animals.map { it.id }.toSet()
+        val local = snapshots.localOnlyAnimals(user, inventory.ranchId)
+            .map { Gson().fromJson(it, InventoryAnimalDto::class.java) }
+            .filter { it.id !in present && it.ranchId == inventory.ranchId }
+            .map { it.toInventoryAnimal() }
+        return inventory.copy(animals = inventory.animals + local,
+            syncBadges = snapshots.badges(user, inventory.ranchId))
+    }
+}
+
+/**
+ * HU-43, la ficha: con señal agrega el estado del animal y, si el servidor todavía no lo tiene
+ * (alta pendiente o rechazada), la arma con lo capturado en el celular en lugar de decir "no disponible".
+ */
+class LocalChangesDetailRepository(
+    private val delegate: AnimalDetailRepository,
+    private val activeRanch: suspend () -> RanchAccessDto,
+    private val snapshots: RanchSnapshotRepository,
+    private val userId: suspend () -> String?,
+    private val readPhoto: (String, String) -> String? = { _, _ -> null }
+) : AnimalDetailRepository {
+    override suspend fun loadDetail(animalId: String): AnimalDetail {
+        val detail = try {
+            delegate.loadDetail(animalId)
+        } catch (e: AnimalDetailNotFoundException) {
+            return localOnly(animalId) ?: throw e
+        }
+        if (detail.isDemo) return detail
+        val user = userId() ?: return detail
+        val badge = snapshots.badges(user, detail.animal.ranchId)[animalId]
+        return if (badge != null) detail.copy(syncBadge = badge) else detail
+    }
+
+    private suspend fun localOnly(animalId: String): AnimalDetail? {
+        val user = userId() ?: return null
+        val ranch = activeRanch()
+        val json = snapshots.localOnlyAnimals(user, ranch.ranchId).firstOrNull { it.get("id")?.asString == animalId } ?: return null
+        val dto = Gson().fromJson(json, AnimalDetailDto::class.java)
+        return dto.toAnimalDetail(animalId, ranch, readPhoto(ranch.ranchId, animalId))
+            .copy(syncBadge = snapshots.badges(user, ranch.ranchId)[animalId])
     }
 }
 
@@ -53,7 +113,7 @@ class OfflineAnimalDetailRepository(
         val dto = snapshot.detail(animalId) ?: throw AnimalDetailNotFoundException()
         dto.toAnimalDetail(animalId, ranch, readPhoto(ranch.ranchId, animalId)).copy(
             canEdit = ranch.canEdit && snapshot.canEdit, savedOfflineAt = snapshot.savedAt,
-            pendingSync = animalId in snapshot.pendingIds)
+            syncBadge = snapshot.syncBadges[animalId])
     }
 }
 

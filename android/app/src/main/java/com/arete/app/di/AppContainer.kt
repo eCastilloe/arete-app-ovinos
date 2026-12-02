@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package com.arete.app.di
 
 import android.content.Context
@@ -54,6 +56,12 @@ import com.arete.app.data.remote.SyncApiService
 import com.arete.app.data.repository.OfflineAnimalEditorRepository
 import com.arete.app.data.repository.OfflineAnimalDetailRepository
 import com.arete.app.data.repository.OfflineInventoryRepository
+import com.arete.app.data.repository.LocalChangesDetailRepository
+import com.arete.app.data.repository.LocalChangesInventoryRepository
+import com.arete.app.data.model.SyncBadge
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import com.arete.app.data.repository.OfflineRanchSource
 import com.arete.app.data.repository.RanchScope
 import com.arete.app.data.repository.RanchSnapshotRepository
@@ -94,7 +102,7 @@ class AppContainer(private val context: Context) {
         AppDatabase::class.java,
         "arete.db"
     )
-        .addMigrations(AppDatabase.MIGRATION_2_3)
+        .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
         // Solo la versión 1 (antes de la cola offline) se puede borrar: no tenía capturas.
         // De la 2 en adelante cada cambio necesita su Migration; si falta, la app falla
         // al abrir en lugar de borrar en silencio lo que el usuario no ha subido.
@@ -145,9 +153,19 @@ class AppContainer(private val context: Context) {
         { tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId }, ranchSnapshots)
     // HU-14 limita la consulta al rancho activo; HU-12 aplica los permisos de ese mismo rancho.
     val inventoryRepository = PermissionInventoryRepository(scopedInventory(activeRanch) { scope ->
-        OfflineInventoryRepository(InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches),
-            offlineSource(scope))
+        // HU-43: con o sin señal, el inventario muestra el estado de lo capturado en este celular.
+        LocalChangesInventoryRepository(
+            OfflineInventoryRepository(InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches),
+                offlineSource(scope)),
+            ranchSnapshots, ::currentUserId)
     }, teamRepository)
+
+    private suspend fun currentUserId() = tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId
+
+    /** HU-43: estado de lo capturado en el rancho; cambia solo al encolar, sincronizar o rechazarse. */
+    fun observeSyncBadges(ranchId: String): Flow<Map<String, SyncBadge>> =
+        tokenStorage.sessionFlow.map { it?.takeUnless { session -> session.isDemo }?.userId }.distinctUntilChanged()
+            .flatMapLatest { user -> user?.let { ranchSnapshots.observeBadges(it, ranchId) } ?: flowOf(emptyMap()) }
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())
     // HU-42: buzón de salida y su envío a POST /sync/push.
@@ -172,8 +190,10 @@ class AppContainer(private val context: Context) {
     val animalDetailRepository get(): AnimalDetailRepository {
         val scope = activeRanch.scope()
         return scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
-            OfflineAnimalDetailRepository(RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find),
-                offlineSource(scope), animalPhotoStore::find)))
+            LocalChangesDetailRepository(
+                OfflineAnimalDetailRepository(RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find),
+                    offlineSource(scope), animalPhotoStore::find),
+                { scope.check().ranch }, ranchSnapshots, ::currentUserId, animalPhotoStore::find)))
     }
     // HU-23: genealogía de solo lectura, ligada al rancho activo de la visita (HU-14).
     // La autorización sigue en el servidor; no requiere permiso de edición.
