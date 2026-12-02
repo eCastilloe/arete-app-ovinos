@@ -34,6 +34,7 @@ import com.arete.app.ui.components.SexChip
 fun HomeScreen(
     onInventory: () -> Unit = {},
     onTeam: () -> Unit = {},
+    onIndicators: (() -> Unit)? = null,
     onAnimalRead: (animalId: String) -> Unit,
     onExport: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
@@ -94,7 +95,7 @@ fun HomeScreen(
                 enabled = readerState !is ReaderState.Reading
             )
             if (access == null) AreteSecondaryButton("Consultar permisos", viewModel::refreshAccess)
-            RanchActions(access, onInventory, onTeam, onExport = onExport)
+            RanchActions(access, onInventory, onTeam, onIndicators = onIndicators)
             DemoTeamControls(viewModel.teamRepository)
             AreteSecondaryButton(text = "Cerrar sesión", onClick = viewModel::logout)
         }

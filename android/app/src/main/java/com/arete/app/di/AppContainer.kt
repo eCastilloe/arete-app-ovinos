@@ -17,6 +17,9 @@ import com.arete.app.data.local.AppDatabase
 import com.arete.app.data.repository.TeamRepositoryFactory
 import com.arete.app.data.repository.RemoteTeamRepository
 import com.arete.app.data.remote.TeamApiService
+import com.arete.app.data.remote.IndicatorsApiService
+import com.arete.app.data.repository.IndicatorsRepository
+import com.arete.app.data.repository.RemoteIndicatorsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -275,6 +278,14 @@ class AppContainer(private val context: Context) {
     val sabanaRepository = SabanaRepositoryFactory.create(tokenStorage,
         RemoteSabanaRepository(createService(authenticatedClient, SabanaApiService::class.java), currentSabanaContext))
     val sabanaFileStore = SabanaFileStore(context.applicationContext, currentSabanaContext)
+
+    // HU-51: los indicadores se leen del rancho de la visita; si el rancho cambia mientras responde, se descartan.
+    val indicatorsApiService = createService(authenticatedClient, IndicatorsApiService::class.java)
+    val indicatorsRepository get(): IndicatorsRepository {
+        val scope = activeRanch.scope()
+        val remote = RemoteIndicatorsRepository(indicatorsApiService, scope::ranches)
+        return IndicatorsRepository { from, to -> scope.check(); remote.load(from, to).also { scope.check() } }
+    }
     // HU-54 cambia solo esta línea por el lector NFC/QR real.
     val lectorArete: LectorArete = SimulatedLectorArete()
 

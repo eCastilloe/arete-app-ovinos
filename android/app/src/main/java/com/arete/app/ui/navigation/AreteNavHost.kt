@@ -18,6 +18,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.arete.app.ui.screens.animal.AnimalDetailScreen
+import com.arete.app.ui.screens.indicators.IndicatorsScreen
 import com.arete.app.ui.screens.birth.BirthWizardScreen
 import com.arete.app.ui.screens.birth.BirthDetailScreen
 import com.arete.app.ui.screens.team.TeamScreen
@@ -50,11 +51,13 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 },
                 onTeam = { navController.navigate(AppRoutes.TEAM) { launchSingleTop = true } },
                 onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } },
+                onIndicators = { navController.navigate(AppRoutes.INDICATORS) { launchSingleTop = true } }
                 onExport = { navController.navigate(AppRoutes.SABANA) { launchSingleTop = true } }
             )
         }
         // HU-49: generar, guardar y compartir la Sábana del rancho activo.
         composable(AppRoutes.SABANA) { SabanaDestination(onBack = { navController.popBackStack() }) }
+        composable(AppRoutes.INDICATORS) { IndicatorsScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.TEAM) { TeamScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.INVENTORY) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("inventoryRefresh", 0L).collectAsState()
