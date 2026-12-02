@@ -3,6 +3,7 @@ package com.arete.app.data.repository
 import com.arete.app.data.model.*
 import com.arete.app.data.remote.SabanaApiService
 import retrofit2.HttpException
+import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
 
 interface SabanaRepository {
@@ -39,10 +40,37 @@ class RemoteSabanaRepository(
         if (!context.canExport) throw SabanaAccessException()
         val response = api.export(context.ranchId, request.from?.toString(), request.to?.toString(), request.includeInactive)
         if (!response.isSuccessful) throw HttpException(response)
-        val bytes = response.body()?.use { it.bytes() } ?: throw IllegalStateException("Respuesta vacía")
+        val bytes = response.body()?.use { body ->
+            require(body.contentType()?.toString()?.substringBefore(';')?.trim()
+                ?.equals(SabanaDocument.MIME, ignoreCase = true) == true) {
+                "No se recibió un archivo Excel válido."
+            }
+            val length = body.contentLength()
+            require(length <= SabanaDocument.MAX_BYTES) { "El archivo es demasiado grande." }
+            // El servidor puede enviar sin Content-Length. Limitar también los bytes leídos
+            // evita cargar una respuesta ilimitada antes de mostrar Guardar o Compartir.
+            val bytes = body.byteStream().use { input ->
+                ByteArrayOutputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        require(output.size() + read <= SabanaDocument.MAX_BYTES) {
+                            "El archivo es demasiado grande."
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                }
+            }
+            require(length < 0 || bytes.size.toLong() == length) { "El archivo no se descargó completo." }
+            bytes
+        } ?: throw IllegalStateException("Respuesta vacía")
         // Si cambió el rancho activo mientras se descargaba, el archivo no se entrega.
         if (getContext() != context) throw SabanaAccessException()
-        return SabanaReady(context, SabanaDocument(fileName(response.headers()["Content-Disposition"]), bytes))
+        val document = SabanaDocument(fileName(response.headers()["Content-Disposition"]), bytes)
+        document.validate()
+        return SabanaReady(context, document)
     }
 
     companion object {
@@ -51,8 +79,7 @@ class RemoteSabanaRepository(
             val encoded = disposition?.let { Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(it) }
                 ?.groupValues?.get(1)?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
             val plain = disposition?.let { Regex("filename=\"([^\"]+)\"").find(it) }?.groupValues?.get(1)
-            return listOfNotNull(encoded, plain).firstOrNull { it.matches(SAFE_NAME) } ?: "Sabana.xlsx"
+            return listOfNotNull(encoded, plain).firstOrNull { SabanaDocument.isSafeFileName(it) } ?: "Sabana.xlsx"
         }
-        private val SAFE_NAME = Regex("[A-Za-z0-9_.-]{1,150}\\.xlsx")
     }
 }
