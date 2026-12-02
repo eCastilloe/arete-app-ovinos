@@ -35,7 +35,7 @@ class BirthFormTest {
 
     @Test fun dischargedMotherHasClearMessage() {
         val form = validForm().copy(motherId = BirthFixtures.deadEwe.id, motherFolio = "55")
-        assertEquals("La 55 está dada de baja (Muerto). Solo se registran partos de hembras activas.", errors(form)[BirthField.MOTHER])
+        assertEquals("La 55 está dada de baja (Muerta). Solo se registran partos de hembras activas.", errors(form)[BirthField.MOTHER])
     }
 
     @Test fun unknownFolioAndEmptyMother() {

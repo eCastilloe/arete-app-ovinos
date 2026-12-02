@@ -26,6 +26,6 @@ class LocalAnimalDetailRepository(private val source: AnimalEditorRepository) : 
         }
         return AnimalDetail(animal, context.ranchName,
             parentLabel(animal.form.mother, AnimalSex.FEMALE), parentLabel(animal.form.father, AnimalSex.MALE),
-            context.canEdit, context.isDemo)
+            context.canEdit, context.isDemo, canCapture = context.canEdit)
     }
 }

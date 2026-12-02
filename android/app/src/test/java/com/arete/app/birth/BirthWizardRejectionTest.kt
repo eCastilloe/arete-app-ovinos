@@ -1,6 +1,7 @@
 package com.arete.app.birth
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import com.arete.app.birth.BirthFixtures.context
 import com.arete.app.birth.BirthFixtures.today
 import com.arete.app.data.model.*
@@ -67,6 +68,24 @@ class BirthWizardRejectionTest {
         model.save()
         advanceUntilIdle()
         assertEquals(1, saves)
+    }
+
+    // Si se intentó guardar en la API y no se sabe si llegó, la foto se conserva para poder subirla.
+    @Test fun photoIsKeptWhenTheServerResultIsUncertain() = runTest(dispatcher) {
+        failure = BirthException("No pudimos confirmar si el parto se guardó.", reloadRequired = true)
+        val discarded = mutableListOf<String>()
+        val store = ViewModelStore()
+        val model = BirthWizardViewModel(repository, SavedStateHandle(mapOf("animalId" to "m-101")), { today },
+            { BirthFixtures.photo }, dispatcher, { discarded += it })
+        store.put("birth", model)
+        advanceUntilIdle()
+        model.attachPhoto("content://foto")
+        advanceUntilIdle()
+        repeat(4) { model.next() }
+        model.save()
+        advanceUntilIdle()
+        store.clear()
+        assertTrue(discarded.isEmpty())
     }
 
     @Test fun savedBirthShowsServerFolios() = runTest(dispatcher) {

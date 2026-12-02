@@ -133,7 +133,8 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         DetailValue("Propietario actual", form.owner)
                         if (form.notes.isNotBlank()) DetailValue("Notas", form.notes)
                         // HU-25: "Registrar parto" es la acción principal de una hembra activa (docs/05, pantalla 03).
-                        if (onBirth != null && detail.canEdit && female && animal.situation == AnimalSituation.ACTIVE &&
+                        // Pide permiso de captura, no de edición (HU-12): el servidor exige puede_capturar.
+                        if (onBirth != null && detail.canCapture && female && animal.situation == AnimalSituation.ACTIVE &&
                             !animal.isDeleted && !animal.isExternal)
                             AreteButton("Registrar parto", { onBirth(animal.id) }, Modifier.testTag("detail-birth"))
                         if (detail.canEdit) AreteButton("Editar ficha", { onEdit(animal.id) }, Modifier.testTag("detail-edit"))

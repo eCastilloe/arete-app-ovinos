@@ -98,6 +98,15 @@ object BirthField {
     fun lambColor(index: Int) = "lamb-$index-color"
 }
 
+/** Situación con el género del animal: "Muerta" para una hembra, "Muerto" para un macho. */
+fun situationLabel(animal: AnimalRecord): String = if (animal.form.sex == AnimalSex.MALE) animal.situation.label else when (animal.situation) {
+    AnimalSituation.ACTIVE -> "Activa"
+    AnimalSituation.SOLD -> "Vendida"
+    AnimalSituation.DEAD -> "Muerta"
+    AnimalSituation.CULLED -> "Desecho"
+    AnimalSituation.TRANSFERRED -> "Transferida"
+}
+
 fun birthTypeLabel(lambs: Int): String = when (lambs) {
     1 -> "Simple"
     2 -> "Gemelar"
@@ -146,7 +155,7 @@ fun validateBirth(form: BirthForm, context: BirthContext, today: LocalDate): Map
         mother == null -> "Elige la madre del parto."
         mother.form.sex != AnimalSex.FEMALE -> "El ${mother.form.folio} es macho. La madre debe ser una hembra."
         mother.isDeleted || mother.situation != AnimalSituation.ACTIVE ->
-            "La ${mother.form.folio} está dada de baja (${mother.situation.label}). Solo se registran partos de hembras activas."
+            "La ${mother.form.folio} está dada de baja (${situationLabel(mother)}). Solo se registran partos de hembras activas."
         mother.isExternal || mother.ranchId != context.ranchId -> "La madre debe ser una hembra de este rancho."
         else -> null
     }

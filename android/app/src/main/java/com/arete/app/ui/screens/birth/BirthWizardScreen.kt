@@ -46,6 +46,8 @@ import kotlinx.coroutines.withContext
 data class BirthWizardActions(
     val onMotherFolio: (String) -> Unit = {},
     val onDate: (String) -> Unit = {},
+    /** "Hoy" (0) o "Ayer" (1): la fecha sin escribirla (RNF-04). */
+    val onDaysAgo: (Int) -> Unit = {},
     val onSire: (String?) -> Unit = {},
     val onMethod: (ConceptionMethod?) -> Unit = {},
     val onLambCount: (Int) -> Unit = {},
@@ -74,7 +76,7 @@ fun BirthWizardScreen(onExit: () -> Unit, onDone: () -> Unit,
         cameraUri = null
     }
     BirthWizardContent(state, BirthWizardActions(
-        onMotherFolio = model::changeMotherFolio, onDate = model::changeDate, onSire = model::changeSire,
+        onMotherFolio = model::changeMotherFolio, onDate = model::changeDate, onDaysAgo = model::pickDaysAgo, onSire = model::changeSire,
         onMethod = model::changeMethod, onLambCount = model::changeLambCount, onLamb = model::changeLamb,
         onCamera = { runCatching {
             val uri = app.container.animalPhotoStore.cameraUri()
@@ -126,8 +128,8 @@ internal fun BirthWizardContent(state: BirthWizardState, actions: BirthWizardAct
                         Text("Paso ${state.step.ordinal + 1} de ${BirthStep.entries.size} · ${state.step.title}",
                             style = MaterialTheme.typography.titleLarge, modifier = Modifier.testTag("birth-step"))
                         Text(context.ranchName, style = MaterialTheme.typography.bodyLarge, color = InkSecondary)
-                        if (context.simulatedSave) Notice("Simulación: este parto todavía no se envía al servidor. La conexión llega con HU-26.", "birth-simulated")
-                        if (!context.canCapture) Text("Solo tienes permiso de consulta en este rancho; no puedes registrar partos.",
+                        if (context.simulatedSave) Notice("Simulación: este parto no se envía al servidor ni se guarda en el inventario.", "birth-simulated")
+                        if (!context.canCapture) Text("No tienes permiso de captura en este rancho; no puedes registrar partos.",
                             style = MaterialTheme.typography.bodyLarge, color = AlertText, modifier = Modifier.testTag("birth-read-only"))
                         else when (state.step) {
                             BirthStep.MOTHER -> MotherStep(state, context, actions)
@@ -142,8 +144,11 @@ internal fun BirthWizardContent(state: BirthWizardState, actions: BirthWizardAct
             }
         }
     }
+    // Tocar fuera del diálogo y el botón no deben regresar dos pantallas (sacarían también la ficha).
+    var closed by remember { mutableStateOf(false) }
+    val close = { if (!closed) { closed = true; actions.onDone() } }
     state.receipt?.let { receipt ->
-        AlertDialog(onDismissRequest = actions.onDone, containerColor = Paper, modifier = Modifier.testTag("birth-receipt"),
+        AlertDialog(onDismissRequest = close, containerColor = Paper, modifier = Modifier.testTag("birth-receipt"),
             title = { Text(when {
                 receipt.simulated -> "Parto capturado (simulación)"
                 receipt.queued -> "Guardado en el celular"
@@ -168,7 +173,7 @@ internal fun BirthWizardContent(state: BirthWizardState, actions: BirthWizardAct
                     }
                 }
             } },
-            confirmButton = { TextButton(onClick = actions.onDone, modifier = Modifier.heightIn(min = MinTouchHeight).testTag("birth-receipt-ok")) {
+            confirmButton = { TextButton(onClick = close, modifier = Modifier.heightIn(min = MinTouchHeight).testTag("birth-receipt-ok")) {
                 Text("Volver a la ficha", style = MaterialTheme.typography.labelLarge) } })
     }
 }
@@ -187,6 +192,10 @@ private fun MotherStep(state: BirthWizardState, context: BirthContext, actions: 
 private fun DateAndSireStep(state: BirthWizardState, context: BirthContext, actions: BirthWizardActions) {
     val dateError = state.errors[BirthField.DATE]
     WizardField("Fecha del parto (dd/mm/aaaa)", state.form.date, actions.onDate, "birth-date", dateError, enabled = state.editable)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        AreteSecondaryButton("Hoy", { actions.onDaysAgo(0) }, Modifier.weight(1f).testTag("birth-date-today"), enabled = state.editable)
+        AreteSecondaryButton("Ayer", { actions.onDaysAgo(1) }, Modifier.weight(1f).testTag("birth-date-yesterday"), enabled = state.editable)
+    }
     Text("Solo se registran partos del mes en curso.", style = MaterialTheme.typography.bodyLarge, color = InkSecondary)
     // CU-05 3a: fuera de ventana se explica cómo pedir el alta a la Asociación (RN-05).
     if (dateError?.startsWith("Fuera de la ventana") == true)
@@ -309,7 +318,7 @@ private fun AnimalCard(animal: AnimalRecord, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(animal.form.folio, style = MaterialTheme.typography.displayMedium, color = if (female) FemaleText else MaleText)
         // CA-N04.3: el color siempre va con texto.
-        Text("${if (female) "♀ Hembra" else "♂ Macho"} · ${animal.situation.label}" +
+        Text("${if (female) "♀ Hembra" else "♂ Macho"} · ${situationLabel(animal)}" +
             animal.form.breed.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty(),
             style = MaterialTheme.typography.bodyLarge, color = if (female) FemaleText else MaleText)
     }

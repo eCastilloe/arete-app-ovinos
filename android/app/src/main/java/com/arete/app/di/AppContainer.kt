@@ -70,11 +70,13 @@ import com.arete.app.data.repository.PreferencesPendingBirthPhotoStore
 import com.arete.app.data.repository.RemoteBirthRepository
 import com.arete.app.data.repository.SimulatedBirthRepository
 import com.arete.app.data.remote.BirthApiService
-import com.arete.app.data.model.AnimalEditorContext
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.arete.app.data.repository.RemoteBirthSource
+import com.arete.app.data.repository.toBirthContext
+import com.arete.app.data.model.RanchAction
 import com.arete.app.data.repository.SyncProcessor
 import com.arete.app.data.sync.SyncScheduler
 import android.os.Build
@@ -202,8 +204,8 @@ class AppContainer(private val context: Context) {
             RemoteAnimalDischargeRepository({ animalApiService.animal(it).toRecord() }, dischargeApiService,
                 scope::ranches, tokenStorage::getSession, beforeWrite = { scope.check() }))
     }
-    // HU-25/HU-26: asistente de parto. Lee el rancho activo con el contexto del editor (permisos y
-    // rancho activo incluidos) y guarda en la API; sin señal, el parto va a la cola (HU-42).
+    // HU-25/HU-26: asistente de parto. Lee la madre y el rancho activo con permiso de lectura y decide la
+    // captura con puede_capturar (HU-12); guarda en la API y, sin señal, el parto va a la cola (HU-42).
     private val birthApiService = createService(authenticatedClient, BirthApiService::class.java)
     // La URL firmada ya autoriza la subida al bucket: el PUT va sin la sesión de la API (HU-05).
     val birthPhotoUploader = BirthPhotoUploader(birthApiService, PreferencesPendingBirthPhotoStore(context),
@@ -217,9 +219,12 @@ class AppContainer(private val context: Context) {
         })
     val birthRepository: BirthRepository get() {
         val scope = activeRanch.scope()
-        val read: suspend (String) -> AnimalEditorContext = { id -> animalEditorRepository.loadEditor(id) }
+        // Lectura, no edición: quien solo tiene permiso de captura también registra partos (HU-12).
+        val source = RemoteBirthSource(animalApiService, scope::ranches,
+            teamAllowsCapture = { ranchId -> teamRepository.currentAccess().let { it.ranchId == ranchId && it.allows(RanchAction.CAPTURE) } },
+            offline = { offlineSource(scope).load() })
         return BirthRepositoryFactory.create(tokenStorage,
-            RemoteBirthRepository(read, birthApiService,
+            RemoteBirthRepository({ id -> scope.check(); source.load(id).also { scope.check() } }, birthApiService,
                 queue = { ranchId, birthId, body -> offlineQueue.enqueue(ranchId, RemoteBirthRepository.ENTITY, birthId, "crear", body) },
                 uploader = birthPhotoUploader,
                 userId = { tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId },
@@ -227,7 +232,8 @@ class AppContainer(private val context: Context) {
                 onSaved = { birth -> birth.breedingEventId?.let { alertRunner.cancelForBirth(it) } },
                 retryLater = { SyncScheduler.request(context) },
                 beforeWrite = { scope.check() }),
-            SimulatedBirthRepository(read))
+            // El modo demo (sin servidor) conserva el guardado simulado de HU-25.
+            SimulatedBirthRepository({ id -> animalEditorRepository.loadEditor(id).toBirthContext(id) }))
     }
 
     /** HU-26: sube las fotos de parto que quedaron pendientes (después de enviar la cola). */
