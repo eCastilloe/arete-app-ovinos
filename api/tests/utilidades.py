@@ -87,9 +87,13 @@ def crear_animal(usuario_id: str, rancho_id: str, **campos) -> str:
             {**base, "rancho": rancho_id}).scalar_one())
 
 
-def ruta_existe(ruta: str) -> bool:
-    """¿Está registrada esta ruta en la app? Permite que cada historia se pruebe sola."""
-    return any(getattr(r, "path", None) == ruta for r in app.routes)
+def ruta_existe(ruta: str, metodo: str = "get") -> bool:
+    """¿Está registrada esta ruta en la app? Permite que cada historia se pruebe sola.
+
+    Se revisa OpenAPI porque desde FastAPI 0.163 app.routes no lista las rutas de los
+    routers incluidos.
+    """
+    return metodo.lower() in app.openapi()["paths"].get(ruta, {})
 
 
 def crear_encargado_directo(rancho_id: str, puede_capturar=True, puede_editar=False, puede_exportar=False):

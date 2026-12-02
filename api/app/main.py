@@ -5,10 +5,11 @@ from sqlalchemy import text
 from app.db import engine
 from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
 from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, reproduccion, bajas
-from app.routers import bitacora, pesos, sync
+from app.routers import bitacora, parametros, pesos, sabana, sync
 from app.routers import panel
 from app.routers import panel_hu30
 from app.routers import panel_hu32
+from app.routers import panel_sabana
 from app.errores import OV
 
 app = FastAPI(title="Arete API", description="API del sistema de control de ranchos ovinos", version="0.1.0")
@@ -99,18 +100,21 @@ app.mount("/panel/static", StaticFiles(directory=str(STATIC_PANEL)), name="panel
 app.include_router(panel.router)
 app.include_router(panel_hu30.router)
 app.include_router(panel_hu32.router)
+app.include_router(panel_sabana.router)
 app.include_router(auth.router)
 app.include_router(animales.router)
 app.include_router(encargados.router)
 app.include_router(partos.router)
 app.include_router(correcciones.router)
 app.include_router(ranchos.router)
+app.include_router(parametros.router)
 app.include_router(pesajes.router)
 app.include_router(reproduccion.router)
 app.include_router(fotos.router)
 app.include_router(bajas.router)
 app.include_router(bitacora.router)
 app.include_router(pesos.router)
+app.include_router(sabana.router)
 app.include_router(sync.router)
 
 @app.get("/salud", tags=["Sistema"])
