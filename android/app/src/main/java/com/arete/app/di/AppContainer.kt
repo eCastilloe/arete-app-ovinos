@@ -79,6 +79,10 @@ import com.arete.app.data.remote.GenealogyApiService
 import com.arete.app.data.repository.GenealogyRepository
 import com.arete.app.data.repository.GenealogyRepositoryFactory
 import com.arete.app.data.repository.RemoteGenealogyRepository
+import com.arete.app.alerts.AlertApiService
+import com.arete.app.alerts.AlertScope
+import com.arete.app.alerts.PreferencesAlertInputCache
+import com.arete.app.alerts.RemoteAlertDataSource
 import com.arete.app.data.local.SabanaFileStore
 import com.arete.app.data.remote.ConnectivityMonitor
 import com.arete.app.data.remote.SabanaApiService
@@ -222,7 +226,14 @@ class AppContainer(private val context: Context) {
     // HU-39: avisos locales de parto y destete.
     val alertPresenter = NotificationAlertPresenter(context)
     val alertRunner = AlertRunner(
-        ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage)),
+        ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage, RemoteAlertDataSource(
+            scope = {
+                val ranch = activeRanch.current()?.takeUnless { it.isDemo }
+                val userId = tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId
+                if (ranch != null && userId != null) AlertScope(userId, ranch.ranch.ranchId) else null
+            },
+            api = createService(authenticatedClient, AlertApiService::class.java),
+            cache = PreferencesAlertInputCache(context)))),
         PreferencesShownAlertStore(context),
         alertPresenter
     )
