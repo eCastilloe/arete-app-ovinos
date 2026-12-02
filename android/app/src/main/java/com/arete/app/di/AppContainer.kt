@@ -82,7 +82,10 @@ class AppContainer(private val context: Context) {
         "arete.db"
     )
         .addMigrations(AppDatabase.MIGRATION_2_3)
-        .fallbackToDestructiveMigration(dropAllTables = true)
+        // Solo la versión 1 (antes de la cola offline) se puede borrar: no tenía capturas.
+        // De la 2 en adelante cada cambio necesita su Migration; si falta, la app falla
+        // al abrir en lugar de borrar en silencio lo que el usuario no ha subido.
+        .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
         .build()
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
