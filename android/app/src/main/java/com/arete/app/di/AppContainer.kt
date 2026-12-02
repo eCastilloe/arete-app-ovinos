@@ -45,6 +45,9 @@ import com.arete.app.data.repository.scopedEditor
 import com.arete.app.data.repository.scopedDetail
 import com.arete.app.data.repository.AnimalEditorRepository
 import com.arete.app.data.repository.AnimalDetailRepository
+import com.arete.app.data.repository.AnimalWeightsRepository
+import com.arete.app.data.repository.RemoteAnimalWeightsRepository
+import com.arete.app.data.repository.scopedWeights
 import com.arete.app.alerts.ScopedAlertDataSource
 import com.arete.app.data.local.DeviceIdStore
 import com.arete.app.data.remote.SyncApiService
@@ -176,6 +179,9 @@ class AppContainer(private val context: Context) {
         return GenealogyRepositoryFactory.create(tokenStorage,
             RemoteGenealogyRepository(animalApiService, genealogyApi, scope::ranches))
     }
+    // HU-36: pesos y GDP de la ficha, con la misma regla de rancho activo que la ficha.
+    val animalWeightsRepository get(): AnimalWeightsRepository = scopedWeights(activeRanch.scope(),
+        { tokenStorage.getSession()?.isDemo == true }, RemoteAnimalWeightsRepository(animalApiService))
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
     val animalDischargeRepository get(): AnimalDischargeRepository {
