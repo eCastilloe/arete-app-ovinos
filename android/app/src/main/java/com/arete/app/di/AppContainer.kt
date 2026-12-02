@@ -46,6 +46,21 @@ import com.arete.app.data.repository.scopedDetail
 import com.arete.app.data.repository.AnimalEditorRepository
 import com.arete.app.data.repository.AnimalDetailRepository
 import com.arete.app.alerts.ScopedAlertDataSource
+import com.arete.app.data.local.DeviceIdStore
+import com.arete.app.data.remote.SyncApiService
+import com.arete.app.data.repository.OfflineAnimalEditorRepository
+import com.arete.app.data.repository.OfflineQueue
+import com.arete.app.data.repository.SyncProcessor
+import com.arete.app.data.sync.SyncScheduler
+import android.os.Build
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import com.arete.app.data.remote.GenealogyApiService
+import com.arete.app.data.repository.GenealogyRepository
+import com.arete.app.data.repository.GenealogyRepositoryFactory
+import com.arete.app.data.repository.RemoteGenealogyRepository
 
 class AppContainer(private val context: Context) {
 
@@ -89,7 +104,7 @@ class AppContainer(private val context: Context) {
     val apiService = createService(authenticatedClient, ApiService::class.java)
     val authRepository = AuthRepository(authApi, tokenStorage, authenticatedApi = apiService)
     val activeRanch = ActiveRanchRepository(tokenStorage, { authRepository.validateSession().getOrThrow() })
-    val syncRepository = SyncRepository(database.pendingOperationDao())
+    val syncRepository = SyncRepository(database.pendingOperationDao(), tokenStorage)
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val remoteTeamRepository = RemoteTeamRepository(
         createService(authenticatedClient, TeamApiService::class.java), tokenStorage,
@@ -101,11 +116,19 @@ class AppContainer(private val context: Context) {
     }, teamRepository)
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())
+    // HU-42: buzón de salida y su envío a POST /sync/push.
+    private val deviceIdStore = DeviceIdStore(context)
+    val offlineQueue = OfflineQueue(database.pendingOperationDao(), tokenStorage, { SyncScheduler.request(context) })
+    val syncProcessor = SyncProcessor(database.pendingOperationDao(),
+        createService(authenticatedClient, SyncApiService::class.java, SyncApiService.converterFactory()),
+        tokenStorage, deviceIdStore::get, Build.MODEL.take(80), BuildConfig.VERSION_NAME.take(20))  // límites de HU-41
     // Cada ViewModel recibe su propio contexto; un formulario anterior no cambia de destino.
     val animalEditorRepository get(): AnimalEditorRepository {
         val scope = activeRanch.scope()
-        val remote = RemoteAnimalEditorRepository(animalApiService, scope::ranches,
+        val online = RemoteAnimalEditorRepository(animalApiService, scope::ranches,
             animalPhotoStore::find, animalPhotoStore::associate, beforeWrite = { scope.check() })
+        // Sin señal, el alta o la edición queda en la cola en lugar de perderse (HU-42).
+        val remote = OfflineAnimalEditorRepository(online, offlineQueue, animalPhotoStore::associate)
         return PermissionAnimalEditorRepository(
             scopedEditor(scope, AnimalEditorRepositoryFactory.create(context, tokenStorage, remote)), teamRepository)
     }
@@ -114,6 +137,14 @@ class AppContainer(private val context: Context) {
         val scope = activeRanch.scope()
         return scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
             RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find)))
+    }
+    // HU-23: genealogía de solo lectura, ligada al rancho activo de la visita (HU-14).
+    // La autorización sigue en el servidor; no requiere permiso de edición.
+    private val genealogyApi = createService(authenticatedClient, GenealogyApiService::class.java)
+    val genealogyRepository get(): GenealogyRepository {
+        val scope = activeRanch.scope()
+        return GenealogyRepositoryFactory.create(tokenStorage,
+            RemoteGenealogyRepository(animalApiService, genealogyApi, scope::ranches))
     }
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
@@ -133,4 +164,12 @@ class AppContainer(private val context: Context) {
         PreferencesShownAlertStore(context),
         alertPresenter
     )
+
+    /** Al abrir la app o al iniciar sesión se envía lo que haya quedado pendiente de ese usuario. */
+    fun startSync() {
+        applicationScope.launch {
+            tokenStorage.sessionFlow.map { it?.takeUnless { session -> session.isDemo }?.userId }
+                .filterNotNull().distinctUntilChanged().collect { SyncScheduler.request(context) }
+        }
+    }
 }

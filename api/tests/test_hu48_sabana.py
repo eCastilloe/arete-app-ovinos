@@ -1,10 +1,10 @@
-"""HU-47/HU-48 · Generador y endpoint de la Sábana (RF-13, CA-13.1 a CA-13.5).
+"""HU-48 · Endpoint de exportación de la Sábana (RF-13, RF-04, CA-13.5).
 
-Las pruebas del generador y del nombre del archivo corren en CI sin BD. Las marcadas @bd
-necesitan la rama dev de Neon (.env): crean ranchos y animales de prueba.
+El generador del .xlsx (HU-47) tiene sus propias pruebas en test_hu47_sabana.py; aquí se
+prueba el endpoint: nombre del archivo, permisos, filtros y registro de cada descarga.
+Las marcadas @bd necesitan la rama dev de Neon (.env).
 """
-from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import date, timedelta
 from io import BytesIO
 
 import pytest
@@ -13,77 +13,14 @@ from sqlalchemy import text
 
 from app.db import engine
 from app.routers.sabana import nombre_archivo
-from app.sabana import COLUMNAS, generar_xlsx
 from app.schemas.animal import hoy_jalisco
 from tests.utilidades import (
     bd, client, como, crear_animal, crear_asociacion_con_tecnico, crear_encargado_directo,
     crear_rancho_con_productor, encabezados, sufijo,
 )
 
-ENCABEZADOS = ["Folio", "ADN", "Chip SINIIGA", "Fecha nacimiento", "Fecha destete", "Edad meses",
-               "Edad días", "Peso nacimiento", "Peso 120 días", "Peso 150 días", "Peso a la evaluación",
-               "Circ. testicular", "Peso destete", "Tipo destete/parto", "Padre", "Folio padre", "Madre",
-               "Folio madre", "Raza", "Tipo de parto", "Concepción", "Color", "Sexo", "Fecha de corte"]
-CORTE = datetime(2026, 11, 13, 1, 0, tzinfo=timezone.utc)      # 12 nov 2026 19:00 en Jalisco
 
-
-def fila(**campos):
-    base = {columna: None for columna, _, _ in COLUMNAS}
-    base.update({"A_folio": "H-1", "D_fecha_nacimiento": date(2026, 6, 1), "F_edad_meses": 5,
-                 "G_edad_dias": 164, "S_raza": "Dorper", "W_sexo": "Hembra", "X_fecha_corte": CORTE})
-    base.update(campos)
-    return base
-
-
-def libro(filas):
-    archivo, total = generar_xlsx(filas)
-    return load_workbook(BytesIO(archivo)).active, total
-
-
-# ---------- Generador (sin BD) ----------
-
-def test_ca_13_1_veinticuatro_columnas_a_x_y_una_fila_por_animal():
-    hoja, total = libro([fila(A_folio=f"H-{i}") for i in range(30)])
-    assert total == 30
-    assert [c.value for c in hoja[1]] == ENCABEZADOS
-    assert hoja.max_column == 24 and hoja.max_row == 31
-    assert hoja.title == "Sábana"
-
-
-def test_ca_13_2_circunferencia_solo_en_machos():
-    hoja, _ = libro([fila(A_folio="M-1", W_sexo="Macho", L_circ_testicular=Decimal("32.0")), fila()])
-    assert hoja["L2"].value == 32 and hoja["W2"].value == "M"
-    assert hoja["L3"].value is None and hoja["W3"].value == "H"
-
-
-def test_ca_13_3_sin_pesaje_de_150_dias_j_queda_vacia_no_cero():
-    hoja, _ = libro([fila(H_peso_nacimiento=Decimal("3.24"), J_peso_150=None)])
-    assert hoja["J2"].value is None
-    assert hoja["H2"].value == 3.2 and hoja["H2"].number_format == "0.0"
-
-
-def test_ca_13_4_fecha_de_corte_fija_en_hora_de_jalisco_y_fechas_dd_mm_aaaa():
-    hoja, _ = libro([fila(E_fecha_destete=date(2026, 7, 31))])
-    assert hoja["X2"].value == datetime(2026, 11, 12, 19, 0)
-    assert hoja["X2"].number_format == "DD/MM/YYYY HH:MM"
-    assert hoja["D2"].value == datetime(2026, 6, 1) and hoja["D2"].number_format == "DD/MM/YYYY"
-    assert hoja["E2"].value == datetime(2026, 7, 31)
-    assert (hoja["F2"].value, hoja["G2"].value) == (5, 164)
-
-
-def test_textos_que_parecen_formula_se_guardan_como_texto():
-    hoja, _ = libro([fila(A_folio="=HYPERLINK(\"http://x\")", V_color="+1", P_folio_padre="@SUM(1)")])
-    for celda in ("A2", "V2", "P2"):
-        assert hoja[celda].data_type == "s", celda
-    assert hoja["A2"].value == "=HYPERLINK(\"http://x\")"
-
-
-def test_tipo_de_parto_con_etiqueta_y_sin_animales_solo_encabezados():
-    hoja, _ = libro([fila(T_tipo_parto="gemelar", U_concepcion="IA")])
-    assert (hoja["T2"].value, hoja["U2"].value) == ("Gemelar", "IA")
-    vacia, total = libro([])
-    assert total == 0 and vacia.max_row == 1
-
+# ---------- Sin BD ----------
 
 def test_ca_13_5_nombre_con_rancho_y_fecha_aun_con_acentos():
     ascii_, utf8 = nombre_archivo("La Peña #2", date(2026, 12, 3))

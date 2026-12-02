@@ -6,7 +6,8 @@
   del rancho (403 sin permiso; 404 si el rancho no es accesible, RN-01).
 - Una fila por animal del rancho (v_sabana: sin externos ni eliminados), filtrable por rango
   de fechas de nacimiento; las bajas solo con incluir_bajas.
-- F, G y X salen de la misma consulta: la edad se calcula a la fecha de corte (CA-13.4).
+- El archivo lo arma el generador de HU-47 (app/sabana.py) con la hora de corte de la BD;
+  F y G se calculan a esa fecha (CA-13.4).
 - Cada descarga queda en exportacion_sabana con el periodo, las filas y el SHA-256 del archivo.
 """
 import hashlib
@@ -20,26 +21,12 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import text
 
 from app.deps import DbUsuario, validar_rancho
-from app.sabana import generar_xlsx
+from app.sabana import consultar_filas, generar_sabana
 from app.schemas.animal import ZONA
 
 router = APIRouter(tags=["Sábana"])
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-# v_sabana no expone el id del animal; el folio es único por rancho entre los animales
-# vigentes no externos (animal_folio_uq), que son justo los que incluye la vista.
-SABANA_SQL = """
-SELECT v.*
-  FROM v_sabana v
-  JOIN animal a ON a.rancho_id = v.rancho_id AND lower(a.folio) = lower(v."A_folio")
-               AND a.eliminado_en IS NULL AND NOT a.es_externo
- WHERE v.rancho_id = :r
-   AND (CAST(:incluir_bajas AS boolean) OR a.situacion = 'activo')
-   AND (CAST(:desde AS date) IS NULL OR v."D_fecha_nacimiento" >= CAST(:desde AS date))
-   AND (CAST(:hasta AS date) IS NULL OR v."D_fecha_nacimiento" <= CAST(:hasta AS date))
- ORDER BY lower(v."A_folio")
-"""
 
 
 def nombre_archivo(rancho: str, corte: date) -> tuple[str, str]:
@@ -81,11 +68,11 @@ def exportar_sabana(
     if desde and hasta and desde > hasta:
         raise HTTPException(422, "La fecha inicial no puede ser posterior a la final")
 
-    filas = [dict(f) for f in conn.execute(text(SABANA_SQL), {
-        "r": rancho_id, "desde": desde, "hasta": hasta, "incluir_bajas": incluir_bajas}).mappings()]
+    filas = consultar_filas(conn, rancho_id, desde, hasta, incluir_bajas)
+    # now() es fijo en la transacción: el mismo corte para el archivo y su registro.
     corte = conn.execute(text("SELECT now()")).scalar_one().astimezone(ZONA)
-    # Todas las filas llevan el mismo corte (now() es fijo en la transacción).
-    archivo, total = generar_xlsx(filas)
+    archivo = generar_sabana(filas, corte)
+    total = len(filas)
 
     nacimientos = [f["D_fecha_nacimiento"] for f in filas if f.get("D_fecha_nacimiento")]
     periodo_hasta = hasta or corte.date()

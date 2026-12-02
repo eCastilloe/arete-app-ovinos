@@ -23,7 +23,8 @@ data class AnimalEditorState(
     val form: AnimalForm = AnimalForm(), val step: Int = 0, val dirty: Boolean = false,
     val saving: Boolean = false, val photoBusy: Boolean = false,
     val errors: Map<AnimalField, String> = emptyMap(), val error: String? = null,
-    val savedId: String? = null, val validationAttempt: Int = 0
+    val savedId: String? = null, val validationAttempt: Int = 0,
+    val queuedOfflineId: String? = null   // HU-42: quedó en el celular y se enviará con señal
 )
 
 class AnimalEditorViewModel(
@@ -100,7 +101,7 @@ class AnimalEditorViewModel(
     fun save() {
         val current = state.value
         val context = current.context ?: return
-        if (!context.canEdit || current.saving || current.photoBusy || current.savedId != null) return
+        if (!context.canEdit || current.saving || current.photoBusy || current.savedId != null || current.queuedOfflineId != null) return
         val form = current.form.normalized()
         val errors = validateAnimalForm(form, context, today())
         if (errors.isNotEmpty()) { fieldErrors(errors); return }
@@ -111,6 +112,9 @@ class AnimalEditorViewModel(
                 savedState.remove<String>("draft")
                 mutableState.value = state.value.copy(saving = false, dirty = false, savedId = result.id)
             } catch (e: CancellationException) { throw e
+            } catch (e: AnimalSavedOfflineException) {
+                savedState.remove<String>("draft")
+                mutableState.value = state.value.copy(saving = false, dirty = false, queuedOfflineId = e.animalId)
             } catch (e: AnimalValidationException) { fieldErrors(e.fields)
             } catch (e: AnimalBirthLockedException) {
                 mutableState.value = state.value.copy(saving = false, error = "Los datos de nacimiento están bloqueados. Solicita la corrección a la Asociación; conservamos lo escrito.")
