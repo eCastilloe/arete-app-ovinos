@@ -10,6 +10,11 @@
   {% if error %}
     {{ error_message(error) }}
   {% elif births %}
+  {# HU-44: partos guardados sin señal cuya foto de evidencia todavía no llega al almacenamiento. #}
+  {% set pending_photos = births | selectattr('foto_pendiente') | list | length %}
+  {% if pending_photos %}
+  <p class="hu32-photo-pending-summary" role="status">{{ pending_photos }} {{ 'parto' if pending_photos == 1 else 'partos' }} de esta página {{ 'tiene' if pending_photos == 1 else 'tienen' }} la foto pendiente de subir. Se sube sola cuando el celular que lo capturó tenga señal.</p>
+  {% endif %}
   <div class="hu32-table-scroll" role="region" aria-label="Partos del rancho" tabindex="0">
     <table class="hu32-schedule">
       <thead><tr><th scope="col">Madre</th><th scope="col">Fecha</th><th scope="col">Crías</th><th scope="col">Registro</th><th scope="col">Consulta</th></tr></thead>
@@ -19,7 +24,8 @@
           <th scope="row">{{ female_tag(birth.madre_folio) }}</th>
           <td>{{ format_date(birth.fecha_parto) }}</td>
           <td>{{ birth.crias_nacidas }} nacidas · {{ birth.crias_vivas }} vivas</td>
-          <td>{{ 'Alta extemporánea' if birth.alta_extemporanea else 'Parto registrado' }}{% if birth.estado == 'corregido' %} · Corregido{% endif %}</td>
+          <td>{{ 'Alta extemporánea' if birth.alta_extemporanea else 'Parto registrado' }}{% if birth.estado == 'corregido' %} · Corregido{% endif %}
+            {% if birth.foto_pendiente %}<span class="hu32-photo-pending">⚠ Foto pendiente de subir</span>{% endif %}</td>
           <td><a class="hu32-page-link" href="/panel/partos/{{ birth.id }}/bitacora">Ver bitácora</a>
             {% if can_correct and birth.estado != 'anulado' %}
             <a class="hu32-page-link" href="/panel/correcciones/partos/{{ birth.id }}">Corregir parto</a>

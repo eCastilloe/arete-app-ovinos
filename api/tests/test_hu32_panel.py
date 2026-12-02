@@ -191,3 +191,28 @@ def test_session_without_ranch_shows_no_data(client, monkeypatch):
     response = client.get(AUDIT_URL)
     assert response.status_code == 404 and "Sin rancho activo" in response.text
     assert not client.calls
+
+
+def test_birth_list_marks_births_with_pending_photo(client, monkeypatch):
+    """HU-44: el panel marca los partos guardados sin señal cuya foto aún no se sube."""
+    original = panel.api
+
+    async def with_pending_photo(request, method, path, **kwargs):
+        response = await original(request, method, path, **kwargs)
+        if urlsplit(path).path == f"/ranchos/{RANCHES['a']['id']}/partos":
+            return httpx.Response(200, json=[row | {"foto_pendiente": True} for row in response.json()])
+        return response
+    monkeypatch.setattr(panel, "api", with_pending_photo)
+
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert response.text.count("⚠ Foto pendiente de subir") == 1
+    assert "1 parto de esta página tiene la foto pendiente de subir" in response.text
+
+
+def test_birth_list_without_pending_photo_has_no_mark(client):
+    # La API anterior a HU-44 no manda el campo: se lee como foto ya subida.
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert "Foto pendiente de subir" not in response.text
+    assert "hu32-photo-pending-summary" not in response.text
