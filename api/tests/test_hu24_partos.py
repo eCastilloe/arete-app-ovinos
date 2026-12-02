@@ -153,9 +153,12 @@ def test_madre_macho_se_rechaza(d):  # CA-06.5
 
 @bd
 def test_segundo_parto_a_menos_de_120_dias_da_ov006(d):
+    # Ambas fechas en el mes en curso: un mes cerrado daría OV002 antes de revisar el intervalo.
+    # El día 1 coinciden; el trigger (BEFORE INSERT) responde OV006 antes del índice madre+fecha.
     m = madre(d)
-    assert registrar(d, parto(m["id"])).status_code == 201
-    r = registrar(d, parto(m["id"], fecha=hoy_jalisco() - timedelta(days=1)))
+    hoy = hoy_jalisco()
+    assert registrar(d, parto(m["id"], fecha=hoy.replace(day=1))).status_code == 201
+    r = registrar(d, parto(m["id"], fecha=hoy))
     assert r.status_code == 422 and r.json()["codigo"] == "OV006"
 
 
