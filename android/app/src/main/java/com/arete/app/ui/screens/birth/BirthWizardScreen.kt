@@ -65,7 +65,7 @@ data class BirthWizardActions(
 )
 
 @Composable
-fun BirthWizardScreen(onExit: () -> Unit, onDone: () -> Unit,
+fun BirthWizardScreen(onExit: () -> Unit, onDone: (savedBirthId: String?) -> Unit,
     model: BirthWizardViewModel = viewModel(factory = BirthWizardViewModel.Factory)) {
     val state by model.state.collectAsState()
     val app = LocalContext.current.applicationContext as AreteApplication
@@ -85,7 +85,9 @@ fun BirthWizardScreen(onExit: () -> Unit, onDone: () -> Unit,
         }.onFailure { model.photoError() } },
         onGallery = { runCatching { gallery.launch(arrayOf("image/*")) }.onFailure { model.photoError() } },
         onRemovePhoto = model::removePhoto, onNext = model::next, onBack = model::back, onEditStep = model::editStep,
-        onSave = model::save, onReload = model::load, onExit = onExit, onDone = onDone))
+        onSave = model::save, onReload = model::load, onExit = onExit,
+        // HU-26/27: un parto que ya está en el servidor abre su detalle bloqueado.
+        onDone = { onDone(state.receipt?.takeIf { !it.simulated && !it.queued }?.id) }))
 }
 
 @Composable
@@ -174,7 +176,8 @@ internal fun BirthWizardContent(state: BirthWizardState, actions: BirthWizardAct
                 }
             } },
             confirmButton = { TextButton(onClick = close, modifier = Modifier.heightIn(min = MinTouchHeight).testTag("birth-receipt-ok")) {
-                Text("Volver a la ficha", style = MaterialTheme.typography.labelLarge) } })
+                Text(if (!receipt.simulated && !receipt.queued) "Ver el parto" else "Volver a la ficha",
+                    style = MaterialTheme.typography.labelLarge) } })
     }
 }
 
