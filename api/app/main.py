@@ -5,7 +5,7 @@ from sqlalchemy import text
 from app.db import engine
 from app.almacenamiento import AlmacenamientoNoConfigurado, ErrorAlmacenamiento
 from app.routers import auth, animales, correcciones, encargados, fotos, partos, ranchos, pesajes, reproduccion, bajas
-from app.routers import bitacora, pesos, sync, sabana
+from app.routers import bitacora, parametros, pesos, sync, sabana
 from app.routers import panel
 from app.routers import panel_hu30
 from app.routers import panel_hu32
@@ -107,6 +107,7 @@ app.include_router(encargados.router)
 app.include_router(partos.router)
 app.include_router(correcciones.router)
 app.include_router(ranchos.router)
+app.include_router(parametros.router)
 app.include_router(pesajes.router)
 app.include_router(reproduccion.router)
 app.include_router(fotos.router)
