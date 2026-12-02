@@ -46,7 +46,9 @@ class BirthWizardViewModel(
     private val savedState: SavedStateHandle,
     private val today: () -> LocalDate = { LocalDate.now(ZoneId.of("America/Mexico_City")) },
     private val importPhoto: suspend (String) -> BirthPhoto = { throw BirthException("No se pudo preparar la foto.") },
-    private val io: CoroutineDispatcher = Dispatchers.IO
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Borra del celular una foto que ya no se va a usar (reemplazada, quitada o sin guardar). */
+    private val discardPhoto: (String) -> Unit = {}
 ) : ViewModel() {
     private val animalId = savedState.get<String>(AppRoutes.ARG_ANIMAL_ID).orEmpty()
     // Un id por captura: HU-26 lo manda a la API para que un reintento no duplique el parto.
@@ -71,6 +73,11 @@ class BirthWizardViewModel(
                     date = current.date.ifBlank { today().format(BirthDateFormat) })
                 mutableState.value = state.value.copy(loading = false, context = context)
                 setForm(form)
+                // La cámara pudo regresar mientras se recreaba el proceso y aún se consultaba el rancho.
+                savedState.get<String>(KEY_PENDING_PHOTO)?.let { uri ->
+                    savedState.remove<String>(KEY_PENDING_PHOTO)
+                    attachPhoto(uri)
+                }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
                 mutableState.value = state.value.copy(loading = false, error = (e as? BirthException)?.explanation
@@ -83,6 +90,8 @@ class BirthWizardViewModel(
         form.copy(motherFolio = text, motherId = state.value.context?.byFolio(text)?.id)
     }
     fun changeDate(text: String) = edit { it.copy(date = text) }
+    /** Botones "Hoy" y "Ayer" (RNF-04): la fecha sin teclearla. */
+    fun pickDaysAgo(days: Int) = changeDate(today().minusDays(days.toLong()).format(BirthDateFormat))
     fun changeSire(id: String?) = edit { it.copy(sireId = id) }
     fun changeMethod(method: ConceptionMethod?) = edit { it.copy(method = method) }
 
@@ -97,13 +106,19 @@ class BirthWizardViewModel(
     }
 
     fun attachPhoto(uri: String) {
+        // En un celular de 2 GB Android puede cerrar la app con la cámara abierta (RNF-01). Al volver,
+        // el resultado llega antes de que termine load(): se guarda y se adjunta al terminar.
+        if (state.value.context == null) { savedState[KEY_PENDING_PHOTO] = uri; return }
         if (!state.value.editable || state.value.photoBusy) return
         mutableState.value = state.value.copy(photoBusy = true, error = null)
         viewModelScope.launch {
             try {
                 val photo = withContext(io) { importPhoto(uri) }
                 mutableState.value = state.value.copy(photoBusy = false)
+                val previous = state.value.form.photo
+                if (!state.value.editable) { discardPhoto(photo.path); return@launch }
                 edit { it.copy(photo = photo) }
+                previous?.takeIf { it.path != photo.path }?.let { discardPhoto(it.path) }
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
                 mutableState.value = state.value.copy(photoBusy = false, error = e.message?.takeIf { it.isNotBlank() }
@@ -111,7 +126,12 @@ class BirthWizardViewModel(
             }
         }
     }
-    fun removePhoto() = edit { it.copy(photo = null) }
+    fun removePhoto() {
+        val previous = state.value.form.photo ?: return
+        if (!state.value.editable) return
+        edit { it.copy(photo = null) }
+        discardPhoto(previous.path)
+    }
     fun photoError() { mutableState.value = state.value.copy(error = "No pudimos abrir la cámara ni la galería.") }
 
     /** Avanza solo si el paso actual está completo; los demás pasos se revisan al llegar a ellos. */
@@ -180,16 +200,24 @@ class BirthWizardViewModel(
         mutableState.value = state.value.copy(step = step, errors = if (clearErrors) emptyMap() else state.value.errors, error = null)
     }
 
+    /** Al salir sin guardar (o con el guardado simulado de HU-25), la foto ya no se usa. */
+    override fun onCleared() {
+        val current = state.value
+        if (current.receipt?.simulated != false) current.form.photo?.let { discardPhoto(it.path) }
+    }
+
     companion object {
         private const val KEY_ID = "birthId"
         private const val KEY_FORM = "birthForm"
         private const val KEY_STEP = "birthStep"
+        private const val KEY_PENDING_PHOTO = "birthPendingPhoto"
 
         val Factory = viewModelFactory { initializer {
             val app = this[APPLICATION_KEY] as AreteApplication
             val repository = requireNotNull(app.container.birthRepository) { "El asistente de parto no está disponible" }
             BirthWizardViewModel(repository, createSavedStateHandle(),
-                importPhoto = { uri -> app.container.animalPhotoStore.importBirthPhoto(Uri.parse(uri)) })
+                importPhoto = { uri -> app.container.animalPhotoStore.importBirthPhoto(Uri.parse(uri)) },
+                discardPhoto = app.container.animalPhotoStore::discardBirthPhoto)
         } }
     }
 }

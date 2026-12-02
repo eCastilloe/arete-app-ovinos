@@ -118,8 +118,7 @@ class BirthWizardScreenTest {
         lateinit var model: BirthWizardViewModel
         var done = 0
         compose.runOnUiThread {
-            model = BirthWizardViewModel(SimulatedBirthRepository({ AnimalEditorContext(ranch, "Rancho de prueba", true, records, existing = mother) },
-                { today }), SavedStateHandle(mapOf("animalId" to mother.id)), { today }, { photo }, Dispatchers.Main)
+            model = BirthWizardViewModel(SimulatedBirthRepository({ context }, { today }), SavedStateHandle(mapOf("animalId" to mother.id)), { today }, { photo }, Dispatchers.Main)
             store.put("birth", model)
         }
         compose.setContent {
@@ -144,18 +143,40 @@ class BirthWizardScreenTest {
         assertEquals(1, done)
     }
 
-    // Docs/05 pantalla 03: "Registrar parto" en la ficha de una hembra activa con permiso de captura.
+    // Docs/05 pantalla 03: "Registrar parto" en la ficha de una hembra activa con permiso de CAPTURA (HU-12).
     @Test fun detailOffersBirthOnlyToActiveFemalesWithCapture() {
         var opened: String? = null
-        fun detail(animal: AnimalRecord, edit: Boolean) = AnimalDetailState(false,
-            AnimalDetail(animal, "Rancho de prueba", "Desconocida", "Desconocido", edit, false), onDate = today)
-        var state by androidx.compose.runtime.mutableStateOf(detail(mother, true))
+        fun detail(animal: AnimalRecord, capture: Boolean, edit: Boolean) = AnimalDetailState(false,
+            AnimalDetail(animal, "Rancho de prueba", "Desconocida", "Desconocido", edit, false, canCapture = capture), onDate = today)
+        // Encargado con captura y sin edición: sí ve el botón.
+        var state by androidx.compose.runtime.mutableStateOf(detail(mother, capture = true, edit = false))
         compose.setContent { AreteTheme { AnimalDetailContent(state, {}, {}, {}, {}, onBirth = { opened = it }) } }
         compose.onNodeWithTag("detail-birth").performScrollTo().assertHeightIsAtLeast(56.dp).performClick()
         assertEquals(mother.id, opened)
-        listOf(detail(stud, true), detail(mother, false), detail(records[2], true)).forEach {
+        compose.onNodeWithTag("detail-edit").assertDoesNotExist()
+        // Con edición pero sin captura no lo ve (el servidor respondería 403); tampoco en un macho o una baja.
+        listOf(detail(mother, capture = false, edit = true), detail(stud, capture = true, edit = true),
+            detail(records[2], capture = true, edit = true)).forEach {
             state = it
             compose.onNodeWithTag("detail-birth").assertDoesNotExist()
         }
+    }
+
+    // Revisión de #61: tocar fuera del diálogo y el botón no regresan dos pantallas.
+    @Test fun receiptClosesOnlyOnce() {
+        var done = 0
+        show(ready(BirthStep.SUMMARY).copy(receipt = BirthReceipt("p1", "101", "Simple", 1, 1, simulated = true)),
+            BirthWizardActions(onDone = { done++ }))
+        compose.onNodeWithTag("birth-receipt-ok").performClick()
+        compose.onNodeWithTag("birth-receipt-ok").performClick()
+        compose.runOnIdle { assertEquals(1, done) }
+    }
+
+    @Test fun todayAndYesterdayButtonsAreLargeEnough() {
+        val picked = mutableListOf<Int>()
+        show(ready(BirthStep.DATE_AND_SIRE), BirthWizardActions(onDaysAgo = { picked += it }))
+        compose.onNodeWithTag("birth-date-today").assertHeightIsAtLeast(56.dp).performClick()
+        compose.onNodeWithTag("birth-date-yesterday").assertHeightIsAtLeast(56.dp).performClick()
+        assertEquals(listOf(0, 1), picked)
     }
 }

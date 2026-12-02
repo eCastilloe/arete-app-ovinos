@@ -1,13 +1,14 @@
 package com.arete.app.birth
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import com.arete.app.birth.BirthFixtures.context
-import com.arete.app.birth.BirthFixtures.today
 import com.arete.app.data.model.*
 import com.arete.app.data.repository.BirthException
 import com.arete.app.data.repository.BirthRepository
 import com.arete.app.data.repository.SimulatedBirthRepository
 import com.arete.app.ui.screens.birth.BirthWizardViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
@@ -16,15 +17,17 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import java.time.LocalDate
 
 /** HU-25: recorrido del asistente madre → fecha/semental → crías → foto → resumen. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BirthWizardViewModelTest {
     private val dispatcher = StandardTestDispatcher()
+    private val viewModels = ViewModelStore()
     private val saved = mutableListOf<Pair<String, BirthForm>>()
-    private var ranch: () -> AnimalEditorContext = {
-        AnimalEditorContext(BirthFixtures.RANCH, "Rancho de prueba", true, context().records, existing = BirthFixtures.mother)
-    }
+    private var today: LocalDate = BirthFixtures.today
+    /** Lo que entrega RemoteBirthSource: madre y animales con permiso de lectura, y si puede capturar. */
+    private var ranch: suspend () -> BirthContext = { context() }
     // El guardado simulado de HU-25, envuelto para ver qué recibe.
     private val repository = object : BirthRepository {
         private val simulated = SimulatedBirthRepository({ ranch() }, { today })
@@ -34,13 +37,24 @@ class BirthWizardViewModelTest {
             return simulated.save(context, birthId, form)
         }
     }
-    private var importPhoto: suspend (String) -> BirthPhoto = { BirthFixtures.photo }
+    private var photos = 0
+    private var importPhoto: suspend (String) -> BirthPhoto = { BirthFixtures.photo.copy(path = "/fotos/parto-${++photos}.jpg") }
+    private val discarded = mutableListOf<String>()
 
     @Before fun setUp() { Dispatchers.setMain(dispatcher) }
-    @After fun tearDown() { Dispatchers.resetMain() }
+    @After fun tearDown() { viewModels.clear(); Dispatchers.resetMain() }
 
-    private fun TestScope.model(handle: SavedStateHandle = SavedStateHandle(mapOf("animalId" to "m-101"))) =
-        BirthWizardViewModel(repository, handle, { today }, { importPhoto(it) }, dispatcher).also { advanceUntilIdle() }
+    private fun TestScope.model(handle: SavedStateHandle = SavedStateHandle(mapOf("animalId" to "m-101")), idle: Boolean = true) =
+        BirthWizardViewModel(repository, handle, { today }, { importPhoto(it) }, dispatcher, { discarded += it })
+            .also { viewModels.put("birth-${System.nanoTime()}", it); if (idle) advanceUntilIdle() }
+
+    /** Lleva el asistente hasta el resumen con un parto válido. */
+    private fun TestScope.atSummary(model: BirthWizardViewModel) {
+        model.attachPhoto("content://foto")
+        advanceUntilIdle()
+        repeat(4) { model.next() }
+        assertEquals(BirthStep.SUMMARY, model.state.value.step)
+    }
 
     @Test fun startsWithTheMotherOfTheFichaAndToday() = runTest(dispatcher) {
         val state = model().state.value
@@ -62,7 +76,8 @@ class BirthWizardViewModelTest {
         assertEquals("El 287 es macho. La madre debe ser una hembra.", model.state.value.errors[BirthField.MOTHER])
         model.changeMotherFolio("55")
         model.next()
-        assertTrue(model.state.value.errors.getValue(BirthField.MOTHER).contains("dada de baja"))
+        assertEquals("La 55 está dada de baja (Muerta). Solo se registran partos de hembras activas.",
+            model.state.value.errors[BirthField.MOTHER])
     }
 
     @Test fun futureDateStopsTheSecondStep() = runTest(dispatcher) {
@@ -72,6 +87,15 @@ class BirthWizardViewModelTest {
         model.next()
         assertEquals(BirthStep.DATE_AND_SIRE, model.state.value.step)
         assertEquals("La fecha del parto no puede ser futura.", model.state.value.errors[BirthField.DATE])
+    }
+
+    // RNF-04: la fecha sin teclearla.
+    @Test fun todayAndYesterdayButtons() = runTest(dispatcher) {
+        val model = model()
+        model.pickDaysAgo(1)
+        assertEquals("19/11/2026", model.state.value.form.date)
+        model.pickDaysAgo(0)
+        assertEquals("20/11/2026", model.state.value.form.date)
     }
 
     @Test fun lambCounterStaysBetweenOneAndFive() = runTest(dispatcher) {
@@ -116,6 +140,23 @@ class BirthWizardViewModelTest {
         assertEquals("No pudimos reducir la foto a 500 KB. Toma otra foto con mejor luz.", model.state.value.error)
     }
 
+    // Revisión de #61: cada foto reemplazada, quitada o sin guardar se borra del celular.
+    @Test fun replacedRemovedAndUnsavedPhotosAreDeleted() = runTest(dispatcher) {
+        val model = model()
+        model.attachPhoto("content://primera")
+        advanceUntilIdle()
+        model.attachPhoto("content://segunda")
+        advanceUntilIdle()
+        assertEquals(listOf("/fotos/parto-1.jpg"), discarded)
+        model.removePhoto()
+        assertEquals(listOf("/fotos/parto-1.jpg", "/fotos/parto-2.jpg"), discarded)
+        model.attachPhoto("content://tercera")
+        advanceUntilIdle()
+        // Salir del asistente sin guardar (o con el guardado simulado) borra la última.
+        viewModels.clear()
+        assertEquals("/fotos/parto-3.jpg", discarded.last())
+    }
+
     @Test fun completeFlowSavesTwinsWithOneIdAndShowsTheSummary() = runTest(dispatcher) {
         val model = model()
         model.next()
@@ -148,19 +189,18 @@ class BirthWizardViewModelTest {
         assertEquals(1, saved.size)
     }
 
-    @Test fun saveWithAnErrorGoesBackToTheFirstStepWithIt() = runTest(dispatcher) {
+    // Revisión de #61: el guardado se intenta desde el RESUMEN. Si el mes cambió mientras se
+    // capturaba (medianoche del día 30), la fecha ya quedó fuera de ventana y se regresa a ella.
+    @Test fun saveFromTheSummaryWithAnErrorGoesBackToTheFirstStepWithIt() = runTest(dispatcher) {
+        today = LocalDate.of(2026, 11, 30)
         val model = model()
-        repeat(2) { model.next() }
-        model.changeLamb(0, LambDraft(weightKg = "40"))
-        model.attachPhoto("content://foto")
-        advanceUntilIdle()
-        // Desde el resumen se regresa a corregir la fecha; luego se intenta guardar con un peso inválido.
-        model.changeDate("01/10/2026")
+        atSummary(model)
+        today = LocalDate.of(2026, 12, 1)
         model.save()
         advanceUntilIdle()
         assertEquals(BirthStep.DATE_AND_SIRE, model.state.value.step)
         assertEquals("Fuera de la ventana de registro: solicita el alta a la Asociación.", model.state.value.errors[BirthField.DATE])
-        assertNotNull(model.state.value.errors[BirthField.lambWeight(0)])
+        assertEquals("Revisa los datos marcados.", model.state.value.error)
         assertTrue(saved.isEmpty())
     }
 
@@ -168,26 +208,36 @@ class BirthWizardViewModelTest {
         val model = model()
         model.back()
         assertEquals(BirthStep.MOTHER, model.state.value.step)
-        model.next()
-        model.next()
+        atSummary(model)
+        model.editStep(BirthStep.LAMBS)
+        assertEquals(BirthStep.LAMBS, model.state.value.step)
         model.editStep(BirthStep.PHOTO)
         assertEquals(BirthStep.LAMBS, model.state.value.step)
         model.editStep(BirthStep.MOTHER)
         assertEquals(BirthStep.MOTHER, model.state.value.step)
     }
 
-    @Test fun readOnlyUserCannotCapture() = runTest(dispatcher) {
-        ranch = { AnimalEditorContext(BirthFixtures.RANCH, "Rancho de prueba", false, context().records, existing = BirthFixtures.mother) }
+    // Revisión de #61: lo que de verdad regresa RemoteBirthSource para quien no tiene captura:
+    // la madre y los animales (lectura) con canCapture = false.
+    @Test fun userWithoutCaptureSeesTheMotherButCannotCapture() = runTest(dispatcher) {
+        ranch = { context(canCapture = false) }
         val model = model()
-        assertFalse(model.state.value.editable)
+        with(model.state.value) {
+            assertNotNull(context)
+            assertEquals("m-101", form.motherId)
+            assertFalse(editable)
+        }
         model.next()
         model.changeLambCount(3)
+        model.attachPhoto("content://foto")
+        advanceUntilIdle()
         assertEquals(BirthStep.MOTHER, model.state.value.step)
         assertEquals(1, model.state.value.form.lambs.size)
+        assertNull(model.state.value.form.photo)
     }
 
-    @Test fun animalOfAnotherRanchIsNotOffered() = runTest(dispatcher) {
-        ranch = { AnimalEditorContext("otro", "Otro", true, emptyList(), existing = BirthFixtures.mother) }
+    @Test fun animalOutsideTheActiveRanchShowsTheReason() = runTest(dispatcher) {
+        ranch = { throw BirthException("No encontramos este animal en el rancho activo.") }
         val model = model()
         assertNull(model.state.value.context)
         assertEquals("No encontramos este animal en el rancho activo.", model.state.value.error)
@@ -195,8 +245,7 @@ class BirthWizardViewModelTest {
 
     @Test fun connectionErrorCanBeRetried() = runTest(dispatcher) {
         var fail = true
-        ranch = { if (fail) throw IOException("sin red") else
-            AnimalEditorContext(BirthFixtures.RANCH, "Rancho de prueba", true, context().records, existing = BirthFixtures.mother) }
+        ranch = { if (fail) throw IOException("sin red") else context() }
         val model = model()
         assertEquals("No pudimos consultar el rancho. Revisa tu conexión e intenta de nuevo.", model.state.value.error)
         fail = false
@@ -205,10 +254,12 @@ class BirthWizardViewModelTest {
         assertNotNull(model.state.value.context)
     }
 
-    // Si Android cierra la app (p. ej. al abrir la cámara), la captura y el paso se recuperan.
-    @Test fun captureSurvivesProcessRecreation() = runTest(dispatcher) {
+    // Si Android cierra la app (p. ej. al abrir la cámara), la captura, la foto y el paso se recuperan.
+    @Test fun captureAndPhotoSurviveProcessRecreation() = runTest(dispatcher) {
         val handle = SavedStateHandle(mapOf("animalId" to "m-101"))
         val first = model(handle)
+        first.attachPhoto("content://foto")
+        advanceUntilIdle()
         first.next()
         first.next()
         first.changeLambCount(3)
@@ -216,10 +267,28 @@ class BirthWizardViewModelTest {
         val second = model(handle)
         assertEquals(BirthStep.LAMBS, second.state.value.step)
         assertEquals(3, second.state.value.form.lambs.size)
+        assertEquals(first.state.value.form.photo, second.state.value.form.photo)
         assertEquals(id, handle.get<String>("birthId"))
     }
 
-    @Test fun simulatedRepositoryRejectsInvalidDataAndReadOnly() = runTest(dispatcher) {
+    // Revisión de #61: la cámara regresa mientras el proceso recreado todavía consulta el rancho.
+    @Test fun cameraResultArrivingBeforeLoadIsAttachedWhenLoadFinishes() = runTest(dispatcher) {
+        val loaded = CompletableDeferred<BirthContext>()
+        ranch = { loaded.await() }
+        val handle = SavedStateHandle(mapOf("animalId" to "m-101"))
+        val model = model(handle, idle = false)
+        runCurrent()
+        assertTrue(model.state.value.loading)
+        model.attachPhoto("content://camara")
+        assertEquals("content://camara", handle.get<String>("birthPendingPhoto"))
+
+        loaded.complete(context())
+        advanceUntilIdle()
+        assertEquals("/fotos/parto-1.jpg", model.state.value.form.photo?.path)
+        assertNull(handle.get<String>("birthPendingPhoto"))
+    }
+
+    @Test fun simulatedRepositoryRejectsInvalidDataAndUsersWithoutCapture() = runTest(dispatcher) {
         val simulated = SimulatedBirthRepository({ ranch() }, { today })
         assertThrows(BirthException::class.java) { kotlinx.coroutines.runBlocking { simulated.save(context(false), "p1", BirthFixtures.validForm()) } }
         assertThrows(BirthException::class.java) {

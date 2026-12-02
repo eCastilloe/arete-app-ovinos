@@ -40,7 +40,23 @@ class AnimalPhotoStore(private val context: Context) {
      * HU-25 · CA-N01.3: la foto del parto se guarda ya comprimida a [maxBytes] o menos, con su
      * SHA-256, que es lo que pide la API al registrar el parto (HU-26).
      */
-    fun importBirthPhoto(uri: Uri, maxBytes: Int = MAX_BIRTH_PHOTO_BYTES): BirthPhoto {
+    fun importBirthPhoto(uri: Uri, maxBytes: Int = MAX_BIRTH_PHOTO_BYTES): BirthPhoto = try {
+        compressBirthPhoto(uri, maxBytes)
+    } catch (e: OutOfMemoryError) {
+        // Con el decode a 1600 px es poco probable, pero en un celular de 2 GB no debe cerrar la app.
+        throw IOException("La foto es demasiado grande para este celular. Toma otra.")
+    } finally {
+        // La captura de la cámara ya se copió comprimida a animal-photos/; el temporal sobra.
+        File(context.cacheDir, "animal-camera").listFiles()?.forEach { it.delete() }
+    }
+
+    /** Borra una foto de parto que ya no se usa. Solo toca las que creó importBirthPhoto. */
+    fun discardBirthPhoto(path: String) {
+        val file = File(path)
+        if (file.parentFile?.canonicalPath == photoDirectory().canonicalPath && file.name.startsWith("parto-")) file.delete()
+    }
+
+    private fun compressBirthPhoto(uri: Uri, maxBytes: Int): BirthPhoto {
         val oriented = decodeOriented(uri)
         try {
             val bytes = PhotoCompression.compressToLimit(maxBytes) { side, quality ->
