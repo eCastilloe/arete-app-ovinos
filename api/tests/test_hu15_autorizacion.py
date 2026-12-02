@@ -303,3 +303,11 @@ def test_bitacora_no_se_edita_en_la_bd(escena, sql):
         with como(escena["productor_r2"]) as conn:
             conn.execute(text(sql), {"r": escena["r2"]})
     assert _contar(escena["productor_r2"], conteo, r=escena["r2"]) == antes
+
+
+def test_bd_disponible_en_ci():
+    """En CI las pruebas con BD no se pueden saltar: si DATABASE_URL no llega al job, el CI
+    saldría en verde sin haber probado el aislamiento."""
+    if os.environ.get("CI") == "true":
+        assert "localhost/x" not in os.environ.get("DATABASE_URL", "localhost/x"), \
+            "El CI corrió sin base de datos: revisa el servicio de Postgres en pruebas-backend.yml"
