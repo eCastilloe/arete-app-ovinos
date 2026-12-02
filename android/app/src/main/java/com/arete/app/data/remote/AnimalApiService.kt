@@ -16,6 +16,7 @@ interface AnimalApiService {
     suspend fun animals(@Path("ranchId") ranchId: String, @Query("pagina") page: Int,
         @Query("tamano") pageSize: Int = 1000, @Query("situacion") situation: String = "todas"): AnimalPageDto
     @GET("animales/{id}") suspend fun animal(@Path("id") id: String): AnimalDetailDto
+    @GET("animales/{id}/pesos") suspend fun weights(@Path("id") id: String): WeightHistoryDto
     @POST("ranchos/{ranchId}/animales")
     suspend fun create(@Path("ranchId") ranchId: String, @Body animal: JsonObject): Response<AnimalDetailDto>
     @PATCH("animales/{id}")

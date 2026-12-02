@@ -41,13 +41,15 @@ fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) 
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.reload() }
-    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge, onGenealogy)
+    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge, onGenealogy,
+        onRetryWeights = viewModel::reloadWeights)
 }
 
 @Composable
 internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, onBack: () -> Unit,
     onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario",
-    onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null) {
+    onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
+    onRetryWeights: () -> Unit = {}) {
     val detail = state.detail
     val scroll = rememberScrollState()
     Scaffold(bottomBar = {
@@ -103,6 +105,10 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                             Modifier.testTag("detail-circumference"))
                         if (!female && animal.lastTesticularCircumferenceCm != null && detail.circumferenceDate != null)
                             DetailValue("Fecha de la medición", runCatching { java.time.LocalDate.parse(detail.circumferenceDate).format(BirthDateFormat) }.getOrDefault("Sin registrar"))
+                        if (state.weights != AnimalWeightsState.Hidden) {
+                            HorizontalDivider(color = Line)
+                            WeightsSection(state.weights, onRetryWeights)
+                        }
                         HorizontalDivider(color = Line)
                         Text("Foto", style = MaterialTheme.typography.titleLarge)
                         DetailPhoto(form.photoPath)
@@ -143,6 +149,63 @@ private fun DetailValue(label: String, value: String, modifier: Modifier = Modif
         Text(value.ifBlank { "Sin registrar" }, style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+/** HU-36: tabla de pesos y GDP por tramo, con los valores que calcula la API. */
+@Composable
+private fun WeightsSection(weights: AnimalWeightsState, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("weights-section"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Pesos y ganancia diaria", style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() })
+        when (weights) {
+            AnimalWeightsState.Hidden -> Unit
+            AnimalWeightsState.Loading -> Text("Cargando pesos…", style = MaterialTheme.typography.bodyLarge)
+            AnimalWeightsState.Unavailable -> Text("El historial de pesos no está disponible en modo de prueba.",
+                style = MaterialTheme.typography.bodyLarge)
+            AnimalWeightsState.Error -> {
+                Text("No pudimos cargar los pesos.", color = AlertText,
+                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("weights-error"))
+                AreteSecondaryButton("Volver a cargar pesos", onRetry, Modifier.testTag("weights-retry"))
+            }
+            is AnimalWeightsState.Loaded -> WeightsTable(weights.history)
+        }
+    }
+}
+
+@Composable
+private fun WeightsTable(history: WeightHistory) {
+    if (history.points.isEmpty()) {
+        Text("Sin pesajes registrados.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("weights-empty"))
+        return
+    }
+    DetailValue("GDP del nacimiento al destete", history.gdpBirthToWeaning?.let(::gdp)
+        ?: "Sin dato: falta el peso al nacer o el destete", Modifier.testTag("weights-gdp-birth-weaning"))
+    DetailValue("GDP del destete a los 150 días", history.gdpWeaningTo150?.let(::gdp)
+        ?: "Sin dato: falta el destete o el peso a 150 días", Modifier.testTag("weights-gdp-weaning-150"))
+    Text("Pesos registrados", style = MaterialTheme.typography.titleMedium)
+    history.points.forEachIndexed { index, point ->
+        Column(Modifier.fillMaxWidth().background(White, MaterialTheme.shapes.small).padding(12.dp)
+            .testTag("weights-point-$index"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("${weightTypeLabel(point.type)} · ${point.date.format(BirthDateFormat)}", style = MaterialTheme.typography.labelLarge)
+            Text("${decimal(point.weightKg)} kg" + (point.ageDays?.let { " · ${it} ${if (it == 1) "día" else "días"} de edad" } ?: ""),
+                style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    if (history.segments.isNotEmpty()) {
+        Text("Ganancia entre pesajes", style = MaterialTheme.typography.titleMedium)
+        history.segments.forEachIndexed { index, segment ->
+            Column(Modifier.fillMaxWidth().background(White, MaterialTheme.shapes.small).padding(12.dp)
+                .testTag("weights-segment-$index"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("${weightTypeLabel(segment.fromType)} → ${weightTypeLabel(segment.toType)}",
+                    style = MaterialTheme.typography.labelLarge)
+                val change = (if (segment.gainKg >= 0) "+" else "−") + "${decimal(kotlin.math.abs(segment.gainKg))} kg"
+                Text("${segment.days} ${if (segment.days == 1) "día" else "días"} · $change · " +
+                    (segment.gdpKgPerDay?.let(::gdp) ?: "sin GDP (mismo día)"), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+private fun gdp(value: Double) = String.format(Locale.forLanguageTag("es-MX"), "%.3f kg/día", value)
 
 @Composable
 private fun DetailPhoto(path: String?) {
