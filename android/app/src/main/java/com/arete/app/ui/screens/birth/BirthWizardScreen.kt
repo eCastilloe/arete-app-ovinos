@@ -144,12 +144,29 @@ internal fun BirthWizardContent(state: BirthWizardState, actions: BirthWizardAct
     }
     state.receipt?.let { receipt ->
         AlertDialog(onDismissRequest = actions.onDone, containerColor = Paper, modifier = Modifier.testTag("birth-receipt"),
-            title = { Text(if (receipt.simulated) "Parto capturado (simulación)" else "Parto registrado") },
+            title = { Text(when {
+                receipt.simulated -> "Parto capturado (simulación)"
+                receipt.queued -> "Guardado en el celular"
+                else -> "Parto guardado y bloqueado"
+            }, modifier = Modifier.testTag("birth-receipt-title")) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Parto ${receipt.birthType.lowercase()} de la ${receipt.motherFolio}: ${receipt.bornCount} " +
                     "${if (receipt.bornCount == 1) "cría" else "crías"}. ${liveLambsSummary(receipt.liveCount)}.", style = MaterialTheme.typography.bodyLarge)
-                if (receipt.simulated) Text("No se guardó en el servidor ni en el inventario: es una prueba de la pantalla.",
-                    style = MaterialTheme.typography.bodyLarge)
+                when {
+                    receipt.simulated -> Text("No se guardó en el servidor ni en el inventario: es una prueba de la pantalla.",
+                        style = MaterialTheme.typography.bodyLarge)
+                    // CU-05 7a: sin señal queda pendiente y se envía solo (HU-42).
+                    receipt.queued -> Text("No hay señal. El parto y su foto se enviarán solos cuando el celular tenga conexión.",
+                        style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("birth-receipt-queued"))
+                    else -> {
+                        if (receipt.lambFolios.isNotEmpty()) Text("Crías en el inventario: ${receipt.lambFolios.joinToString(", ")}",
+                            style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("birth-receipt-folios"))
+                        Text("Ya no se puede modificar. Si hay un error, solo la Asociación puede corregirlo.",
+                            style = MaterialTheme.typography.bodyLarge)
+                        if (receipt.photoPending) Text("La foto todavía no se sube; se enviará sola cuando haya buena señal.",
+                            style = MaterialTheme.typography.bodyLarge, color = AlertText, modifier = Modifier.testTag("birth-receipt-photo-pending"))
+                    }
+                }
             } },
             confirmButton = { TextButton(onClick = actions.onDone, modifier = Modifier.heightIn(min = MinTouchHeight).testTag("birth-receipt-ok")) {
                 Text("Volver a la ficha", style = MaterialTheme.typography.labelLarge) } })

@@ -34,11 +34,13 @@ data class BirthWizardState(
     val error: String? = null,
     val photoBusy: Boolean = false,
     val saving: Boolean = false,
-    val receipt: BirthReceipt? = null
+    val receipt: BirthReceipt? = null,
+    /** La sesión, el rancho o el resultado ya no son confiables: hay que volver a abrir la ficha. */
+    val reloadRequired: Boolean = false
 ) {
     val editable get() = context?.canCapture == true && !saving && receipt == null
     /** CA-06.3: sin foto no se puede guardar ni pasar del paso de la foto. */
-    val canSave get() = editable && form.photo != null && !photoBusy
+    val canSave get() = editable && form.photo != null && !photoBusy && !reloadRequired
 }
 
 class BirthWizardViewModel(
@@ -158,8 +160,16 @@ class BirthWizardViewModel(
                 mutableState.value = state.value.copy(saving = false, receipt = receipt)
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) {
-                mutableState.value = state.value.copy(saving = false, error = (e as? BirthException)?.explanation
-                    ?: "No pudimos guardar el parto. Conservamos lo capturado; intenta de nuevo.")
+                val rejected = e as? BirthException
+                val field = rejected?.field
+                // HU-26: el rechazo del servidor se muestra junto a su campo, en su paso (OV002–OV006).
+                mutableState.value = state.value.copy(saving = false,
+                    reloadRequired = rejected?.reloadRequired ?: false,
+                    errors = if (field != null) mapOf(field to rejected.explanation) else emptyMap(),
+                    step = field?.let(::stepOf) ?: state.value.step,
+                    error = if (field != null) "El servidor no aceptó el parto. Revisa el dato marcado."
+                        else rejected?.explanation ?: "No pudimos guardar el parto. Conservamos lo capturado; intenta de nuevo.")
+                savedState[KEY_STEP] = state.value.step.name
             }
         }
     }
@@ -187,8 +197,7 @@ class BirthWizardViewModel(
 
         val Factory = viewModelFactory { initializer {
             val app = this[APPLICATION_KEY] as AreteApplication
-            val repository = requireNotNull(app.container.birthRepository) { "El asistente de parto no está disponible" }
-            BirthWizardViewModel(repository, createSavedStateHandle(),
+            BirthWizardViewModel(app.container.birthRepository, createSavedStateHandle(),
                 importPhoto = { uri -> app.container.animalPhotoStore.importBirthPhoto(Uri.parse(uri)) })
         } }
     }

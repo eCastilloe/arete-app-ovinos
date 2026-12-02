@@ -19,8 +19,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.arete.app.ui.screens.animal.AnimalDetailScreen
 import com.arete.app.ui.screens.birth.BirthWizardScreen
-import androidx.compose.ui.platform.LocalContext
-import com.arete.app.AreteApplication
 import com.arete.app.ui.screens.team.TeamScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
@@ -40,8 +38,6 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
     }
 
     val navController = rememberNavController()
-    // HU-25: el asistente de parto solo existe donde su guardado está disponible (debug hasta HU-26).
-    val birthWizard = (LocalContext.current.applicationContext as? AreteApplication)?.container?.birthWizardAvailable == true
     val startDestination = remember { if (isLoggedIn) AppRoutes.INVENTORY else AppRoutes.LOGIN }
 
     NavHost(navController = navController, startDestination = startDestination) {
@@ -100,7 +96,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onEdit = { id -> navController.navigate(AppRoutes.animalEditor(id)) },
                 onDischarge = { id -> navController.navigate(AppRoutes.animalDischarge(id)) },
                 onGenealogy = { id -> navController.navigate(AppRoutes.genealogy(id)) },
-                onBirth = if (birthWizard) { id -> navController.navigate(AppRoutes.birthWizard(id)) } else null,
+                onBirth = { id -> navController.navigate(AppRoutes.birthWizard(id)) },
                 refreshKey = refresh, backLabel = backLabel)
         }
         // Asistente de parto (HU-25): al terminar regresa a la ficha de la madre y la recarga.
