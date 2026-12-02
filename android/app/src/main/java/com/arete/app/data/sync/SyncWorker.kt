@@ -17,8 +17,14 @@ import java.util.concurrent.TimeUnit
 /** Envía la cola offline (HU-42). Solo arranca cuando el celular tiene red. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
-        when ((applicationContext as AreteApplication).container.syncProcessor.run()) {
-            SyncOutcome.DONE, SyncOutcome.STOPPED -> Result.success()
+        val container = (applicationContext as AreteApplication).container
+        when (container.syncProcessor.run()) {
+            SyncOutcome.DONE -> {
+                // La copia del rancho se actualiza con lo que el servidor acaba de aplicar (HU-42).
+                container.refreshRanchSnapshot()
+                Result.success()
+            }
+            SyncOutcome.STOPPED -> Result.success()
             SyncOutcome.RETRY -> Result.retry()
         }
     } catch (e: CancellationException) {

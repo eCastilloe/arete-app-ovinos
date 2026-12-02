@@ -20,6 +20,10 @@ class MemoryPendingOperations : PendingOperationDao {
         .sortedBy { it.sequence }.take(limit)
     override fun observePendingCount(userId: String): Flow<Int> =
         rows.map { list -> list.count { it.status == PendingOperationEntity.STATUS_PENDING && it.userId == userId } }
+    override suspend fun pendingFor(userId: String, ranchId: String, entityName: String) = rows.value
+        .filter { it.status == PendingOperationEntity.STATUS_PENDING && it.userId == userId &&
+            it.ranchId == ranchId && it.entityName == entityName }
+        .sortedBy { it.sequence }
     override suspend fun saveResult(opId: String, status: String, code: String?, detail: String?, version: Int?) {
         rows.value = rows.value.map { if (it.opId == opId) it.copy(status = status, resultCode = code, resultDetail = detail, serverVersion = version) else it }
     }
