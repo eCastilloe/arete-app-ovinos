@@ -51,6 +51,8 @@ class RemoteAnimalEditorTest {
             return AnimalPageDto("ranch", "Rancho", allowed, pageItems.size, page, pageItems)
         }
         override suspend fun animal(id: String) = current
+        // El editor no consulta el historial de pesos (HU-36).
+        override suspend fun weights(id: String): WeightHistoryDto = error("No usado por el editor")
         override suspend fun create(ranchId: String, animal: JsonObject): Response<AnimalDetailDto> { writes++; body = animal; return response }
         override suspend fun update(id: String, animal: JsonObject): Response<AnimalDetailDto> { writes++; body = animal; return response }
     }

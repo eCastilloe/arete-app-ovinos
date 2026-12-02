@@ -125,6 +125,55 @@ class AnimalDetailScreenTest {
         compose.onNodeWithText("Arete 79").assertDoesNotExist()
         assertNull(model.state.value.detail)
     }
+    private val acceptanceWeights = WeightHistory(
+        points = listOf(WeightPoint("nacimiento", LocalDate.of(2026, 6, 1), 3.2, 0),
+            WeightPoint("destete", LocalDate.of(2026, 7, 31), 17.0, 60)),
+        segments = listOf(WeightSegment("nacimiento", LocalDate.of(2026, 6, 1), "destete",
+            LocalDate.of(2026, 7, 31), 60, 13.8, 0.23)),
+        gdpBirthToWeaning = 0.23, gdpWeaningTo150 = null)
+
+    @Test fun weightsShowAcceptanceGdpTableAndSegments() {
+        // HU-36 / CA-15.2: 3.2 kg al nacer y 17.0 kg al destete 60 días después → 0.230 kg/día.
+        compose.setContent { AreteTheme { AnimalDetailContent(AnimalDetailState(false, detail(), onDate = day,
+            weights = AnimalWeightsState.Loaded(acceptanceWeights)), {}, {}, {}, {}) } }
+        compose.onNodeWithTag("weights-gdp-birth-weaning").performScrollTo()
+            .assert(hasAnyDescendant(hasText("0.230 kg/día")))
+        compose.onNodeWithTag("weights-point-0").performScrollTo().assert(hasAnyDescendant(hasText("Al nacer · 01/06/2026")))
+        compose.onNodeWithTag("weights-point-1").performScrollTo().assert(hasAnyDescendant(hasText("17.0 kg · 60 días de edad")))
+        compose.onNodeWithTag("weights-segment-0").performScrollTo()
+            .assert(hasAnyDescendant(hasText("Al nacer → Destete")))
+            .assert(hasAnyDescendant(hasText("60 días · +13.8 kg · 0.230 kg/día")))
+        compose.onNodeWithTag("weights-gdp-weaning-150").performScrollTo()
+            .assert(hasAnyDescendant(hasText("Sin dato: falta el destete o el peso a 150 días")))
+    }
+    @Test fun weightsFailureKeepsDetailAndRetriesOnlyWeights() {
+        var detailCalls = 0
+        var weightCalls = 0
+        lateinit var model: AnimalDetailViewModel
+        compose.runOnUiThread {
+            model = AnimalDetailViewModel(AnimalDetailRepository { detailCalls++; detail() },
+                SavedStateHandle(mapOf("animalId" to "a1")), { day },
+                AnimalWeightsRepository { weightCalls++; if (weightCalls == 1) throw IOException() else acceptanceWeights })
+            store.put("weights", model)
+        }
+        compose.setContent {
+            val state by model.state.collectAsState()
+            AreteTheme { AnimalDetailContent(state, model::reload, {}, {}, {}, onRetryWeights = model::reloadWeights) }
+        }
+        compose.waitUntil(10_000) { model.state.value.weights == AnimalWeightsState.Error }
+        compose.onNodeWithText("Arete 79").assertIsDisplayed()
+        compose.onNodeWithTag("weights-error").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("weights-retry").performScrollTo().assertHeightIsAtLeast(56.dp).performClick()
+        compose.waitUntil(10_000) { model.state.value.weights is AnimalWeightsState.Loaded }
+        compose.onNodeWithTag("weights-gdp-birth-weaning").performScrollTo().assert(hasAnyDescendant(hasText("0.230 kg/día")))
+        assertEquals(1, detailCalls)
+        assertEquals(2, weightCalls)
+    }
+    @Test fun demoSessionExplainsWeightsAreUnavailable() {
+        compose.setContent { AreteTheme { AnimalDetailContent(AnimalDetailState(false, detail(), onDate = day,
+            weights = AnimalWeightsState.Unavailable), {}, {}, {}, {}) } }
+        compose.onNodeWithText("El historial de pesos no está disponible en modo de prueba.").performScrollTo().assertIsDisplayed()
+    }
     @Test fun inventoryAllowsReadingWithoutEditingAndPassesImmutableId() {
         var selected: String? = null
         compose.setContent {

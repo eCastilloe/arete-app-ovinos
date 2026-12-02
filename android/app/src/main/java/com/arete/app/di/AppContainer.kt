@@ -45,10 +45,23 @@ import com.arete.app.data.repository.scopedEditor
 import com.arete.app.data.repository.scopedDetail
 import com.arete.app.data.repository.AnimalEditorRepository
 import com.arete.app.data.repository.AnimalDetailRepository
+import com.arete.app.data.repository.AnimalWeightsRepository
+import com.arete.app.data.repository.RemoteAnimalWeightsRepository
+import com.arete.app.data.repository.scopedWeights
 import com.arete.app.alerts.ScopedAlertDataSource
 import com.arete.app.data.local.DeviceIdStore
 import com.arete.app.data.remote.SyncApiService
 import com.arete.app.data.repository.OfflineAnimalEditorRepository
+import com.arete.app.data.repository.OfflineAnimalDetailRepository
+import com.arete.app.data.repository.OfflineInventoryRepository
+import com.arete.app.data.repository.OfflineRanchSource
+import com.arete.app.data.repository.RanchScope
+import com.arete.app.data.repository.RanchSnapshotRepository
+import com.arete.app.data.repository.editorContext
+import com.arete.app.data.remote.SnapshotApiService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.arete.app.data.repository.OfflineQueue
 import com.arete.app.data.repository.SyncProcessor
 import com.arete.app.data.sync.SyncScheduler
@@ -81,7 +94,11 @@ class AppContainer(private val context: Context) {
         AppDatabase::class.java,
         "arete.db"
     )
-        .fallbackToDestructiveMigration(dropAllTables = true)
+        .addMigrations(AppDatabase.MIGRATION_2_3)
+        // Solo la versión 1 (antes de la cola offline) se puede borrar: no tenía capturas.
+        // De la 2 en adelante cada cambio necesita su Migration; si falta, la app falla
+        // al abrir en lugar de borrar en silencio lo que el usuario no ha subido.
+        .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
         .build()
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
@@ -120,9 +137,16 @@ class AppContainer(private val context: Context) {
         createService(authenticatedClient, TeamApiService::class.java), tokenStorage,
         { authRepository.validateSession().getOrThrow() }, applicationScope)
     val teamRepository = TeamRepositoryFactory.create(context, tokenStorage, remoteTeamRepository, applicationScope)
+    // HU-42: copia del rancho activo para consultar y capturar sin señal.
+    val ranchSnapshots = RanchSnapshotRepository(database.ranchSnapshotDao(), database.pendingOperationDao(),
+        createService(authenticatedClient, SnapshotApiService::class.java))
+    private val snapshotDownload = Mutex()
+    private fun offlineSource(scope: RanchScope) = OfflineRanchSource({ scope.check().ranch },
+        { tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId }, ranchSnapshots)
     // HU-14 limita la consulta al rancho activo; HU-12 aplica los permisos de ese mismo rancho.
     val inventoryRepository = PermissionInventoryRepository(scopedInventory(activeRanch) { scope ->
-        InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches)
+        OfflineInventoryRepository(InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches),
+            offlineSource(scope))
     }, teamRepository)
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())
@@ -137,8 +161,10 @@ class AppContainer(private val context: Context) {
         val scope = activeRanch.scope()
         val online = RemoteAnimalEditorRepository(animalApiService, scope::ranches,
             animalPhotoStore::find, animalPhotoStore::associate, beforeWrite = { scope.check() })
-        // Sin señal, el alta o la edición queda en la cola en lugar de perderse (HU-42).
-        val remote = OfflineAnimalEditorRepository(online, offlineQueue, animalPhotoStore::associate)
+        // Sin señal, el editor abre con la copia del rancho y el alta o la edición queda en la cola (HU-42).
+        val source = offlineSource(scope)
+        val remote = OfflineAnimalEditorRepository(online, offlineQueue, animalPhotoStore::associate,
+            savedContext = { id -> source.load()?.let { (ranch, snapshot) -> snapshot.editorContext(id, ranch, animalPhotoStore::find) } })
         return PermissionAnimalEditorRepository(
             scopedEditor(scope, AnimalEditorRepositoryFactory.create(context, tokenStorage, remote)), teamRepository)
     }
@@ -146,7 +172,8 @@ class AppContainer(private val context: Context) {
     val animalDetailRepository get(): AnimalDetailRepository {
         val scope = activeRanch.scope()
         return scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
-            RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find)))
+            OfflineAnimalDetailRepository(RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find),
+                offlineSource(scope), animalPhotoStore::find)))
     }
     // HU-23: genealogía de solo lectura, ligada al rancho activo de la visita (HU-14).
     // La autorización sigue en el servidor; no requiere permiso de edición.
@@ -156,6 +183,9 @@ class AppContainer(private val context: Context) {
         return GenealogyRepositoryFactory.create(tokenStorage,
             RemoteGenealogyRepository(animalApiService, genealogyApi, scope::ranches))
     }
+    // HU-36: pesos y GDP de la ficha, con la misma regla de rancho activo que la ficha.
+    val animalWeightsRepository get(): AnimalWeightsRepository = scopedWeights(activeRanch.scope(),
+        { tokenStorage.getSession()?.isDemo == true }, RemoteAnimalWeightsRepository(animalApiService))
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
     val animalDischargeRepository get(): AnimalDischargeRepository {
@@ -190,11 +220,28 @@ class AppContainer(private val context: Context) {
         alertPresenter
     )
 
-    /** Al abrir la app o al iniciar sesión se envía lo que haya quedado pendiente de ese usuario. */
+    /**
+     * Al abrir la app o al iniciar sesión se envía lo que haya quedado pendiente de ese usuario.
+     * Al abrir, al iniciar sesión y al cambiar de rancho activo se baja la copia de ese rancho.
+     */
     fun startSync() {
         applicationScope.launch {
             tokenStorage.sessionFlow.map { it?.takeUnless { session -> session.isDemo }?.userId }
                 .filterNotNull().distinctUntilChanged().collect { SyncScheduler.request(context) }
         }
+        applicationScope.launch {
+            activeRanch.context.map { it?.takeUnless { ranch -> ranch.isDemo }?.let { ranch -> ranch.sessionId to ranch.ranch.ranchId } }
+                .filterNotNull().distinctUntilChanged().collect { downloadActiveRanch() }
+        }
+    }
+
+    /** Después de enviar la cola, la copia se vuelve a bajar con lo que aplicó el servidor. */
+    fun refreshRanchSnapshot() { applicationScope.launch { downloadActiveRanch() } }
+
+    private suspend fun downloadActiveRanch() = snapshotDownload.withLock {
+        val ranch = activeRanch.current()?.takeUnless { it.isDemo } ?: return@withLock
+        val userId = tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId ?: return@withLock
+        // Sin red no pasa nada: se conserva la copia anterior y se intenta en la próxima ocasión.
+        try { ranchSnapshots.download(userId, ranch.ranch) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
     }
 }

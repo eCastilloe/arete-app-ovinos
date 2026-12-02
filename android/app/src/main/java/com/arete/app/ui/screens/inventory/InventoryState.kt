@@ -19,8 +19,18 @@ data class InventoryUiState(
     val dischargedCount: Int = 0,
     val animals: List<InventoryAnimal> = emptyList(),
     val averageWeightKg: Double? = null,
-    val weighedCount: Int = 0
+    val weighedCount: Int = 0,
+    /** HU-42: "Sin señal · datos guardados el …" cuando el inventario sale de la copia local. */
+    val offlineNotice: String? = null,
+    val pendingSyncIds: Set<String> = emptySet()
 )
+
+private val SavedAtFormat = java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu 'a las' HH:mm")
+
+/** Aviso de datos guardados, en hora de México. */
+fun offlineNotice(savedAt: java.time.Instant?): String? = savedAt?.let {
+    "Sin señal · datos guardados el ${it.atZone(java.time.ZoneId.of("America/Mexico_City")).format(SavedAtFormat)}"
+}
 
 /** Pure calculation, shared by the screen and tests; no network or UI calls. */
 fun projectInventory(snapshot: InventorySnapshot, filters: InventoryFilters): InventoryUiState {
@@ -47,6 +57,8 @@ fun projectInventory(snapshot: InventorySnapshot, filters: InventoryFilters): In
         dischargedCount = discharged.size,
         animals = selected,
         averageWeightKg = weights.takeIf { it.isNotEmpty() }?.average(),
-        weighedCount = weights.size
+        weighedCount = weights.size,
+        offlineNotice = offlineNotice(snapshot.savedOfflineAt),
+        pendingSyncIds = snapshot.pendingSyncIds
     )
 }
