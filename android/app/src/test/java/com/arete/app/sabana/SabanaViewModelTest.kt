@@ -1,12 +1,13 @@
 package com.arete.app.sabana
 
+import okhttp3.ResponseBody.Companion.toResponseBody
+
 import androidx.lifecycle.ViewModelStore
 import com.arete.app.data.model.SabanaContext
 import com.arete.app.data.model.SabanaDocument
 import com.arete.app.data.model.SabanaReady
 import com.arete.app.data.model.SabanaRequest
 import com.arete.app.data.repository.SabanaRepository
-import com.arete.app.data.repository.SabanaUnavailableException
 import com.arete.app.ui.screens.sabana.SabanaViewModel
 import java.io.IOException
 import java.time.LocalDate
@@ -169,15 +170,28 @@ class SabanaViewModelTest {
         assertNotNull(model.state.value.ready) // Guardar/compartir el archivo existente no necesita generar otro.
     }
 
-    @Test fun pendingBackendNeverShowsFakeSuccessAndKeepsFilters() = runTest(dispatcher) {
-        generateHandler = { throw SabanaUnavailableException() }
+    @Test fun serverErrorNeverShowsFakeSuccessAndKeepsFilters() = runTest(dispatcher) {
+        generateHandler = { throw httpError(500) }
         val model = model(); runCurrent()
         model.changeFrom("2026-01-01"); model.changeTo("2026-02-01")
         model.generate(); runCurrent()
         assertNull(model.state.value.ready)
         assertEquals("2026-01-01", model.state.value.from)
-        assertEquals("La generación de la Sábana aún no está disponible. Inténtalo más tarde.", model.state.value.error)
+        assertEquals("No pudimos generar la Sábana. Inténtalo de nuevo.", model.state.value.error)
     }
+
+    @Test fun serverPermissionAndAccessErrorsAreExplained() = runTest(dispatcher) {
+        val model = model(); runCurrent()
+        generateHandler = { throw httpError(403) }
+        model.generate(); runCurrent()
+        assertEquals("No tienes permiso para exportar en este rancho.", model.state.value.error)
+        generateHandler = { throw httpError(404) }
+        model.generate(); runCurrent()
+        assertEquals("Ya no tienes acceso a este rancho. Vuelve a abrir la Sábana.", model.state.value.error)
+    }
+
+    private fun httpError(code: Int) = retrofit2.HttpException(retrofit2.Response.error<Any>(code,
+        "{}".toResponseBody(null)))
 
     @Test fun contextFailureCanRetryWithoutCreatingFile() = runTest(dispatcher) {
         loadFailure = IOException()

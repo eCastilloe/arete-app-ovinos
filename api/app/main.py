@@ -9,6 +9,7 @@ from app.routers import bitacora, pesos, sabana, sync
 from app.routers import panel
 from app.routers import panel_hu30
 from app.routers import panel_hu32
+from app.routers import panel_sabana
 from app.errores import OV
 
 app = FastAPI(title="Arete API", description="API del sistema de control de ranchos ovinos", version="0.1.0")
@@ -99,6 +100,7 @@ app.mount("/panel/static", StaticFiles(directory=str(STATIC_PANEL)), name="panel
 app.include_router(panel.router)
 app.include_router(panel_hu30.router)
 app.include_router(panel_hu32.router)
+app.include_router(panel_sabana.router)
 app.include_router(auth.router)
 app.include_router(animales.router)
 app.include_router(encargados.router)

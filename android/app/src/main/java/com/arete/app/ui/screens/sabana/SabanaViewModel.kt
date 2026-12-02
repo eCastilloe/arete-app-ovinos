@@ -11,7 +11,6 @@ import com.arete.app.data.model.SabanaReady
 import com.arete.app.data.model.SabanaRequest
 import com.arete.app.data.repository.SabanaAccessException
 import com.arete.app.data.repository.SabanaRepository
-import com.arete.app.data.repository.SabanaUnavailableException
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -177,11 +176,11 @@ class SabanaViewModel(
 
     private fun message(error: Exception): String = when (error) {
         is SabanaAccessException -> "No tienes acceso para exportar en este rancho. Vuelve a abrir la Sábana."
-        is SabanaUnavailableException -> "La generación de la Sábana aún no está disponible. Inténtalo más tarde."
         is IOException -> "No pudimos conectar. Revisa tu internet e inténtalo de nuevo."
         is HttpException -> when (error.code()) {
             401 -> "Tu sesión venció. Vuelve a iniciar sesión."
             403 -> "No tienes permiso para exportar en este rancho."
+            404 -> "Ya no tienes acceso a este rancho. Vuelve a abrir la Sábana."
             else -> "No pudimos generar la Sábana. Inténtalo de nuevo."
         }
         else -> "No pudimos preparar la Sábana. Inténtalo de nuevo."

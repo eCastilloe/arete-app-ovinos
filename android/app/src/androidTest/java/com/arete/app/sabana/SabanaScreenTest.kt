@@ -46,20 +46,32 @@ class SabanaScreenTest {
         }
     }
 
-    @Test fun birthDateFieldsAndInactiveChoiceAreClearAndEditable() {
+    @Test fun birthDatesArePickedFromACalendarAndInactiveChoiceIsEditable() {
         open()
+        val today = java.time.LocalDate.now().toString()
         compose.onNodeWithText("Fechas de nacimiento").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("sabana-from").performScrollTo().performTextInput("2026-11-01")
-        compose.onNodeWithTag("sabana-to").performScrollTo().performTextInput("2026-11-29")
-        compose.onNodeWithTag("sabana-to").performImeAction()
-        compose.onNodeWithTag("sabana-to").assertIsNotFocused()
-        compose.onNodeWithTag("sabana-from").assertIsNotFocused()
+        // Nada que teclear: el botón abre el calendario y "Aceptar" guarda la fecha marcada (hoy).
+        compose.onNodeWithTag("sabana-from").performScrollTo().assertHeightIsAtLeast(56.dp).assertTextEquals("Elegir fecha").performClick()
+        compose.onNodeWithTag("sabana-date-dialog").assertIsDisplayed()
+        compose.onNodeWithTag("sabana-date-ok").assertHeightIsAtLeast(56.dp).performClick()
+        compose.onNodeWithTag("sabana-date-dialog").assertDoesNotExist()
+        compose.onNodeWithTag("sabana-to").performScrollTo().performClick()
+        compose.onNodeWithTag("sabana-date-ok").performClick()
+        assertEquals(today, state.value.from)
+        assertEquals(today, state.value.to)
+        compose.onNodeWithTag("sabana-from-clear").performScrollTo().assertHeightIsAtLeast(56.dp).performClick()
+        assertEquals("", state.value.from)
         compose.onNodeWithTag("sabana-include-inactive").performScrollTo().assertHeightIsAtLeast(56.dp).performClick()
         compose.onNodeWithTag("sabana-generate").performScrollTo().assertHeightIsAtLeast(56.dp).performClick()
-        assertEquals("2026-11-01", state.value.from)
-        assertEquals("2026-11-29", state.value.to)
         assertTrue(state.value.includeInactive)
         assertEquals(1, generated)
+    }
+
+    @Test fun pickedDateIsShownAsDayMonthYear() {
+        state.value = state.value.copy(from = "2026-11-01", to = "2026-11-29")
+        open()
+        compose.onNodeWithTag("sabana-from").performScrollTo().assertTextEquals("01/11/2026")
+        compose.onNodeWithTag("sabana-to").performScrollTo().assertTextEquals("29/11/2026")
     }
 
     @Test fun offlineShowsExactMessageAndPreventsGeneration() {

@@ -1,24 +1,31 @@
 package com.arete.app.ui.screens.sabana
 
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,18 +34,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arete.app.data.model.SabanaReady
@@ -69,18 +70,12 @@ internal fun SabanaContent(
     onSave: (SabanaReady) -> Unit,
     onShare: (SabanaReady) -> Unit
 ) {
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val nonEditableFocus = remember { FocusRequester() }
-    // En modo de teclado físico, clearFocus puede volver a enfocar el primer campo.
-    // Un destino no editable conserva el foco fuera de las fechas y cierra el IME.
-    val dismissKeyboard = { nonEditableFocus.requestFocus(); keyboard?.hide() }
-    Scaffold(modifier = Modifier.focusRequester(nonEditableFocus).focusable(), bottomBar = {
+    Scaffold(bottomBar = {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
             AreteSecondaryButton("Volver a Inicio", onBack, Modifier.testTag("sabana-back"))
         }
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding()
+        Column(Modifier.fillMaxSize().padding(padding)
             .verticalScroll(rememberScrollState()).padding(20.dp).testTag("sabana-form"),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Generar Sábana", style = MaterialTheme.typography.headlineLarge)
@@ -108,12 +103,10 @@ internal fun SabanaContent(
             }
             if (state.context?.canExport == true && !state.sessionInvalidated) {
                 Text("Fechas de nacimiento", style = MaterialTheme.typography.titleMedium)
-                Text("Deja ambas fechas vacías para incluir todas. Formato: AAAA-MM-DD, por ejemplo 2026-11-01.",
+                Text("Deja ambas fechas vacías para incluir todas.",
                     style = MaterialTheme.typography.bodyMedium)
-                DateField("Desde", state.from, onFrom, "sabana-from", !state.isGenerating,
-                    ImeAction.Next, { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) })
-                DateField("Hasta", state.to, onTo, "sabana-to", !state.isGenerating,
-                    ImeAction.Done, { dismissKeyboard() })
+                DateField("Desde", state.from, onFrom, "sabana-from", !state.isGenerating)
+                DateField("Hasta", state.to, onTo, "sabana-to", !state.isGenerating)
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("sabana-include-inactive")
                     .toggleable(state.includeInactive, enabled = !state.isGenerating,
                         role = Role.Checkbox, onValueChange = onIncludeInactive),
@@ -132,7 +125,7 @@ internal fun SabanaContent(
                     state.isGenerating -> "Preparando archivo…"
                     state.context.isDemo -> "Generar archivo de prueba"
                     else -> "Generar Sábana"
-                }, { dismissKeyboard(); onGenerate() }, Modifier.testTag("sabana-generate"),
+                }, onGenerate, Modifier.testTag("sabana-generate"),
                     enabled = !state.isGenerating && !state.isLoading && state.isOnline)
                 state.ready?.let { ready ->
                     Text(if (ready.document.isDemo) "Archivo de prueba listo" else "Tu archivo está listo",
@@ -148,19 +141,55 @@ internal fun SabanaContent(
     }
 }
 
+/**
+ * Fecha de nacimiento con calendario (RNF-04: nada que teclear en campo). El valor sigue siendo
+ * AAAA-MM-DD o vacío, igual que antes, para que el ViewModel y sus validaciones no cambien.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateField(label: String, value: String, onChange: (String) -> Unit, tag: String,
-    enabled: Boolean, imeAction: ImeAction, onIme: () -> Unit) {
+private fun DateField(label: String, value: String, onChange: (String) -> Unit, tag: String, enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val date = runCatching { LocalDate.parse(value) }.getOrNull()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        OutlinedTextField(value, onChange, modifier = Modifier.fillMaxWidth().testTag(tag)
-            .semantics { contentDescription = "Fecha de nacimiento: $label" },
-            enabled = enabled, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge,
-            placeholder = { Text("AAAA-MM-DD", style = MaterialTheme.typography.bodyMedium) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = imeAction),
-            keyboardActions = KeyboardActions(onNext = { onIme() }, onDone = { onIme() }))
+        AreteSecondaryButton(date?.format(DisplayFormat) ?: "Elegir fecha", { open = true },
+            Modifier.testTag(tag).semantics { contentDescription = "Fecha de nacimiento: $label" }, enabled)
+        if (date != null) AreteSecondaryButton("Quitar fecha \"$label\"", { onChange("") },
+            Modifier.testTag("$tag-clear"), enabled)
+    }
+    if (open) {
+        val today = LocalDate.now()
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = (date ?: today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                // El DatePicker trabaja en UTC a medianoche: comparar con la fecha local de hoy.
+                override fun isSelectableDate(utcTimeMillis: Long) =
+                    Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate() <= today
+                override fun isSelectableYear(year: Int) = year <= today.year
+            })
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString())
+                    }
+                    open = false
+                }, modifier = Modifier.heightIn(min = 56.dp).testTag("sabana-date-ok")) {
+                    Text("Aceptar", style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { open = false }, modifier = Modifier.heightIn(min = 56.dp)) {
+                    Text("Cancelar", style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            modifier = Modifier.testTag("sabana-date-dialog")
+        ) { DatePicker(state = state, showModeToggle = false) }
     }
 }
+
+private val DisplayFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
 @Composable
 private fun ErrorMessage(error: String?) {

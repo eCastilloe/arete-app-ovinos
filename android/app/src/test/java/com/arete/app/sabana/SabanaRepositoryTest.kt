@@ -1,42 +1,55 @@
 package com.arete.app.sabana
 
-import com.arete.app.data.local.AuthSession
 import com.arete.app.data.model.*
+import com.arete.app.data.remote.SabanaApiService
 import com.arete.app.data.remote.dto.RanchAccessDto
 import com.arete.app.data.repository.*
 import kotlinx.coroutines.test.runTest
+import okhttp3.Headers.Companion.headersOf
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
 import java.time.LocalDate
 import java.util.zip.ZipInputStream
 
 class SabanaRepositoryTest {
-    private val ranch = RanchAccessDto("r1", "Rancho Uno", "productor", "propietario", true, true, true, false)
-    private fun session() = AuthSession("token", "refresh", 100, 10_000, userId = "u1", ranches = listOf(ranch), sessionId = "s1")
-    @Test fun missingOrExpiredSessionDoesNotExposeRanch() {
+    private val ranch = RanchAccessDto("r1", "Rancho Uno", "encargado", "membresia", true, true, true, false)
+    private fun active(dto: RanchAccessDto = ranch, revision: Long = 0, session: String = "s1") =
+        RanchContext(session, revision, dto, listOf(dto))
+
+    // ---------- Contexto: rancho activo de HU-14 ----------
+
+    @Test fun withoutActiveRanchThereIsNoContext() {
         assertNull(sabanaContext(null))
-        assertNull(sabanaContext(session().copy(refreshExpiresAt = 0), now = 1))
-        assertNull(sabanaContext(session().copy(userId = null), now = 1))
     }
-    @Test fun demoRequiresExplicitDebugOptIn() {
-        assertNull(sabanaContext(AuthSession.demo()))
-        assertTrue(sabanaContext(AuthSession.demo(), true)!!.isDemo)
+
+    @Test fun usesTheActiveRanchAndItsExportPermission() {
+        val context = sabanaContext(active())!!
+        assertEquals("r1", context.ranchId)
+        assertEquals("Rancho Uno", context.ranchName)
+        assertTrue(context.canExport)
+        assertFalse(sabanaContext(active(ranch.copy(canExport = false)))!!.canExport)
     }
-    @Test fun keySurvivesTokenRotationButNotIdentityRanchOrPermissions() {
-        val original = session()
-        val key = sabanaContext(original, now = 1)!!.sessionKey
-        assertEquals(key, sabanaContext(original.copy(accessToken = "new", refreshToken = "new"), now = 1)!!.sessionKey)
-        listOf(original.copy(userId = "u2"), original.copy(sessionId = "s2"),
-            original.copy(ranches = listOf(ranch.copy(ranchId = "r2"))),
-            original.copy(ranches = listOf(ranch.copy(canExport = false)))).forEach {
-            assertNotEquals(key, sabanaContext(it, now = 1)!!.sessionKey)
+
+    @Test fun producerAndAssociationAlwaysExportLikeTheServer() {
+        for (role in listOf("productor", "admin", "tecnico")) {
+            assertTrue(role, sabanaContext(active(ranch.copy(role = role, canExport = false)))!!.canExport)
+        }
+        assertFalse(sabanaContext(active(ranch.copy(role = "veterinario", canExport = false)))!!.canExport)
+    }
+
+    @Test fun keyChangesWithSessionRanchChoiceOrPermissions() {
+        val key = sabanaContext(active())!!.sessionKey
+        assertEquals(key, sabanaContext(active())!!.sessionKey)
+        listOf(active(session = "s2"), active(revision = 1), active(ranch.copy(ranchId = "r2")),
+            active(ranch.copy(canExport = false))).forEach {
+            assertNotEquals(key, sabanaContext(it)!!.sessionKey)
         }
     }
-    @Test fun doesNotSelectAnotherRanchToGainExportPermission() {
-        val current = session().copy(ranches = listOf(ranch.copy(canExport = false), ranch.copy(ranchId = "r2")))
-        assertFalse(sabanaContext(current, now = 1)!!.canExport)
-        assertEquals("r1", sabanaContext(current, now = 1)!!.ranchId)
-    }
+
     @Test fun birthDatesAreOptionalPairedAndOrdered() {
         val date = LocalDate.of(2024, 2, 29)
         assertNull(SabanaRequest().validate())
@@ -45,16 +58,73 @@ class SabanaRepositoryTest {
         assertNotNull(SabanaRequest(to = date).validate())
         assertNotNull(SabanaRequest(date, date.minusDays(1)).validate())
     }
-    @Test fun productionCannotPretendItGeneratedAnExcel() = runTest {
-        val repository = PendingSabanaRepository { SabanaContext("r1", "Uno", "s1", true) }
-        try { repository.generate(SabanaRequest()); fail("Must wait for HU-48") }
-        catch (_: SabanaUnavailableException) { }
+
+    // ---------- Descarga real (HU-48) ----------
+
+    private class FakeApi(var response: () -> Response<ResponseBody>) : SabanaApiService {
+        val calls = mutableListOf<List<Any?>>()
+        override suspend fun export(ranchId: String, from: String?, to: String?, includeInactive: Boolean): Response<ResponseBody> {
+            calls += listOf(ranchId, from, to, includeInactive)
+            return response()
+        }
     }
-    @Test fun permissionDeniedBeforeGeneration() = runTest {
-        val repository = PendingSabanaRepository { SabanaContext("r1", "Uno", "s1", false) }
-        try { repository.generate(SabanaRequest()); fail("Must deny") }
-        catch (_: SabanaAccessException) { }
+
+    private val xlsx = byteArrayOf(0x50, 0x4b, 3, 4)
+    private fun ok(disposition: String = "attachment; filename=\"Sabana_Rancho_Uno_2026-12-01.xlsx\"; " +
+            "filename*=UTF-8''Sabana_Rancho_Uno_2026-12-01.xlsx") =
+        Response.success(xlsx.toResponseBody(null), headersOf("Content-Disposition", disposition))
+
+    @Test fun downloadsTheActiveRanchWithFiltersAndServerFileName() = runTest {
+        val api = FakeApi { ok() }
+        val repository = RemoteSabanaRepository(api) { sabanaContext(active()) }
+        val ready = repository.generate(SabanaRequest(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30), true))
+        assertEquals(listOf(listOf<Any?>("r1", "2026-06-01", "2026-06-30", true)), api.calls)
+        assertEquals("Sabana_Rancho_Uno_2026-12-01.xlsx", ready.document.fileName)
+        assertArrayEquals(xlsx, ready.document.bytes)
+        assertFalse(ready.document.isDemo)
+        assertEquals("r1", ready.context.ranchId)
     }
+
+    @Test fun withoutFiltersSendsNoDates() = runTest {
+        val api = FakeApi { ok() }
+        RemoteSabanaRepository(api) { sabanaContext(active()) }.generate(SabanaRequest())
+        assertEquals(listOf(listOf<Any?>("r1", null, null, false)), api.calls)
+    }
+
+    @Test fun withoutPermissionTheServerIsNotCalled() = runTest {
+        val api = FakeApi { ok() }
+        val repository = RemoteSabanaRepository(api) { sabanaContext(active(ranch.copy(canExport = false))) }
+        try { repository.generate(SabanaRequest()); fail("Debe negar") } catch (_: SabanaAccessException) { }
+        assertTrue(api.calls.isEmpty())
+    }
+
+    @Test fun serverErrorsKeepTheirCodeForTheMessage() = runTest {
+        val api = FakeApi { Response.error(403, "{}".toResponseBody(null)) }
+        try {
+            RemoteSabanaRepository(api) { sabanaContext(active()) }.generate(SabanaRequest())
+            fail("Debe fallar")
+        } catch (e: HttpException) { assertEquals(403, e.code()) }
+    }
+
+    @Test fun fileFromARanchThatStoppedBeingActiveIsDiscarded() = runTest {
+        var current = active()
+        val api = FakeApi { current = active(ranch.copy(ranchId = "r2", name = "Rancho Dos")); ok() }
+        try {
+            RemoteSabanaRepository(api) { sabanaContext(current) }.generate(SabanaRequest())
+            fail("Debe descartar")
+        } catch (_: SabanaAccessException) { }
+    }
+
+    @Test fun unsafeOrMissingFileNamesFallBackToSabanaXlsx() {
+        assertEquals("Sabana.xlsx", RemoteSabanaRepository.fileName(null))
+        assertEquals("Sabana.xlsx", RemoteSabanaRepository.fileName("attachment; filename=\"../../evil.xlsx\""))
+        assertEquals("Sabana.xlsx", RemoteSabanaRepository.fileName("attachment; filename=\"reporte.pdf\""))
+        assertEquals("Sabana_R2_2026-01-05.xlsx",
+            RemoteSabanaRepository.fileName("attachment; filename*=UTF-8''Sabana_R2_2026-01-05.xlsx"))
+    }
+
+    // ---------- Archivo de prueba (solo debug, sesión demo) ----------
+
     @Test fun debugFixtureIsAnExplicitSampleWithNoAnimalRows() {
         val bytes = DemoSabanaFile.create(SabanaRequest(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1), true))
         val entries = mutableMapOf<String, String>()

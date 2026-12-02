@@ -13,8 +13,9 @@ class ConnectivityMonitor(context: Context) {
     val isOnline = callbackFlow {
         fun current(): Boolean {
             val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            // Sin exigir NET_CAPABILITY_VALIDATED: en datos rurales Android a veces no valida la red
+            // aunque sí haya internet; si la descarga falla, la pantalla lo dice.
+            return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { trySend(current()) }

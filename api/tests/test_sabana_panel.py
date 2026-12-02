@@ -109,7 +109,7 @@ def client():
 
 def form_from_page(client, url="/preview/sabana"):
     response = client.get(url)
-    fields = {name: re.search(f'name="{name}" value="([^"]*)"', response.text).group(1) for name in ("csrf_token", "context_key")}
+    fields = {name: re.search(f'name="{name}" value="([^"]*)"', response.text).group(1) for name in ("csrf", "context_key")}
     return response, fields
 
 
@@ -163,7 +163,7 @@ def test_denied_screen_hides_export_option_and_csrf_is_enforced(client):
     assert page.status_code == 403
     assert 'id="sabana-form"' not in page.text
     _, form = form_from_page(client)
-    response = client.post("/preview/download", data={**form, "csrf_token": "wrong"})
+    response = client.post("/preview/download", data={**form, "csrf": "wrong"})
     assert response.status_code == 403
 
 

@@ -1,5 +1,10 @@
 # HU-49 · Formulario para generar, guardar y compartir la Sábana
 
+> **Actualización 01/12/2026 · integración con HU-48 y HU-14.** Esta guía describe la entrega original (#39). Desde la rama `feature/HU-49-sabana-integrada`:
+> - **Android:** `RemoteSabanaRepository` descarga `GET /ranchos/{id}/sabana` (HU-48) del **rancho activo** (`ActiveRanchRepository`, HU-14); ya no existe `PendingSabanaRepository` ni se toma el primer rancho de la sesión. Las fechas se eligen con calendario (`DatePickerDialog`), no se escriben. El botón está en Inicio dentro de `RanchActions` (permiso de exportación). `ConnectivityMonitor` ya no exige red "validada".
+> - **Panel:** `GET/POST /panel/sabana` monta este formulario con la sesión, el CSRF (`csrf`, cookie `arete_panel_csrf`) y el rancho activo de HU-16; `SabanaPanel` usa `ApiExportService`, que llama a HU-48. Enlace "Generar Sábana" en Ranchos.
+> - Las secciones "Alcance y límite" y "Pendientes" de abajo quedan como historial de la primera entrega.
+
 Avance parcial desde `main` (`95d85f6`), en `feature/HU-49-exportacion-sabana`.
 Tarjeta: https://trello.com/c/4EemaGwQ.
 Referencias: RF-13 y CU-12 de `02_SRS.md`, HU-49 de `04_product_backlog.md` y pantallas 08/09 de `05_wireframes_ui.md`.
