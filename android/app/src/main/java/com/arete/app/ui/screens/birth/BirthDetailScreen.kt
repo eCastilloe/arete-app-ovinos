@@ -80,8 +80,8 @@ private fun Detail(detail: BirthDetail, photo: BirthPhotoState, onAnimal: (Strin
     val marks = detail.marks()
     if (marks.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         marks.forEach { mark ->
-            Text(mark, style = MaterialTheme.typography.labelLarge, color = Ink,
-                modifier = Modifier.background(Siniiga, MaterialTheme.shapes.small).padding(horizontal = 12.dp, vertical = 6.dp)
+            Text(mark, style = MaterialTheme.typography.labelLarge, color = AlertText,
+                modifier = Modifier.background(AlertBackground, MaterialTheme.shapes.small).padding(horizontal = 12.dp, vertical = 6.dp)
                     .testTag("birth-detail-mark-$mark"))
         }
     }
