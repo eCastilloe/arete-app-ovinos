@@ -15,15 +15,17 @@ from typing import Callable
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.almacenamiento import obtener_almacenamiento
 from app.db import engine
 from app.main import app
 from app.schemas.animal import hoy_jalisco
+from app.seguridad import crear_access_token
 from tests.test_hu05_fotos import StorageFalso
 from tests.test_hu24_partos import VIVA_H, VIVO_M, foto
 from tests.utilidades import (
-    bd, client, crear_animal, crear_asociacion_con_tecnico, crear_encargado_directo,
+    bd, client, como, crear_animal, crear_asociacion_con_tecnico, crear_encargado_directo,
     crear_rancho_con_productor, encabezados, sufijo,
 )
 
@@ -162,7 +164,7 @@ def escena():
             "atacante": encabezados(r1["email"]), "tecnico_ajeno": encabezados(ajena["email"]),
             # Control positivo: los dueños legítimos de R2 sí ven lo mismo con los mismos IDs.
             "dueno": {"atacante": h_prod2, "tecnico_ajeno": encabezados(aso2["email"])},
-            "productor_r2": r2["productor_id"], "animal": animal, "hembra": hembra,
+            "productor_r1": r1["productor_id"], "productor_r2": r2["productor_id"], "animal": animal, "hembra": hembra,
             "parto": parto["id"], "cria": parto["crias"][0]["cria_id"], "foto": parto["fotos"][0]["id"],
             "correccion": c.json()["id"], "empadre": _evento_id(em.json()), "encargado": encargado,
             "dispositivo": str(uuid.uuid4()),
@@ -213,3 +215,91 @@ def test_control_el_dueno_si_ve_lo_mismo(escena, ruta):
     ataque = ATAQUES[("GET", ruta)]
     resp = _atacar(escena, "GET", ruta, ataque, headers=escena["dueno"][ataque.quien])
     assert resp.status_code not in (401, 403, 404), f"GET {ruta} como dueño → {resp.status_code}: {resp.text[:300]}"
+
+
+# ---------- Casos especiales ----------
+
+def _contar(usuario_id, sql, **p) -> int:
+    with como(usuario_id) as conn:
+        return conn.execute(text(sql), p).scalar_one()
+
+
+def _version_animal(escena) -> int:
+    return _contar(escena["productor_r2"], "SELECT version FROM animal WHERE id = :a", a=escena["animal"])
+
+
+@bd
+def test_sync_push_sobre_r2_se_rechaza_sin_escribir(escena):
+    """/sync/push responde 200 con un resultado por operación: aquí el 403/404 va en cada resultado."""
+    version_antes = _version_animal(escena)
+    nuevo = str(uuid.uuid4())
+    op = {"capturado_en": f"{HOY}T08:00:00-06:00", "entidad": "animal"}
+    ops = [
+        op | {"op_id": str(uuid.uuid4()), "rancho_id": escena["r2"], "entidad_id": escena["animal"],
+              "tipo": "actualizar", "version_base": version_antes, "payload": {"nombre": "Hackeada"}},
+        op | {"op_id": str(uuid.uuid4()), "rancho_id": escena["r2"], "entidad_id": nuevo, "tipo": "crear",
+              "payload": {"folio": "INTRUSO-" + sufijo(), "sexo": "H", "categoria": "vientre", "motivo_ingreso": "compra"}},
+        # Referencia cruzada: rancho propio (R1) pero el animal es de R2.
+        op | {"op_id": str(uuid.uuid4()), "rancho_id": escena["r1"], "entidad_id": escena["animal"],
+              "tipo": "actualizar", "version_base": version_antes, "payload": {"nombre": "Hackeada"}},
+    ]
+    resp = client.post("/sync/push", headers=escena["atacante"],
+                       json={"dispositivo_id": str(uuid.uuid4()), "operaciones": ops})
+    assert resp.status_code == 200, resp.text
+    assert [r["estado"] for r in resp.json()["resultados"]] == ["rechazada"] * 3, resp.text
+    assert escena["folio"] not in resp.text and escena["nombre_r2"] not in resp.text
+    assert _version_animal(escena) == version_antes
+    assert _contar(escena["productor_r2"], "SELECT count(*) FROM animal WHERE id = :a", a=nuevo) == 0
+
+
+CRUZADAS = {  # el atacante usa SU rancho (R1) con IDs de R2 en el cuerpo
+    "pesajes": (lambda e: {"animal_id": e["animal"], "fecha": HOY, "tipo": "control", "peso_kg": 40},
+                "SELECT count(*) FROM pesaje WHERE animal_id = :a", "animal"),
+    "destetes": (lambda e: {"cria_id": e["cria"], "fecha": HOY, "peso_kg": 15, "destino": "engorda"},
+                 "SELECT count(*) FROM destete WHERE cria_id = :a", "cria"),
+    "empadres": (lambda e: {"hembra_ids": [e["hembra"]], "metodo": "IA", "fecha_inicio": HOY},
+                 "SELECT count(*) FROM evento_reproductivo WHERE hembra_id = :a", "hembra"),
+    "partos": (lambda e: {"madre_id": e["hembra"], "fecha_parto": HOY, "metodo_concepcion": "MN",
+                          "crias": [VIVA_H], "fotos": [foto()]},
+               "SELECT count(*) FROM parto WHERE madre_id = :a", "hembra"),
+}
+
+
+@bd
+@pytest.mark.parametrize("recurso", sorted(CRUZADAS))
+def test_referencia_cruzada_no_escribe(escena, recurso):
+    cuerpo, conteo, clave = CRUZADAS[recurso]
+    antes_r2 = _contar(escena["productor_r2"], conteo, a=escena[clave])
+    antes_r1 = _contar(escena["productor_r1"], conteo, a=escena[clave])
+    resp = client.post(f"/ranchos/{escena['r1']}/{recurso}", headers=escena["atacante"], json=cuerpo(escena))
+    assert not 200 <= resp.status_code < 300, f"{recurso} → {resp.status_code}: {resp.text[:300]}"
+    assert escena["folio"] not in resp.text and escena["nombre_r2"] not in resp.text
+    assert _contar(escena["productor_r2"], conteo, a=escena[clave]) == antes_r2
+    assert _contar(escena["productor_r1"], conteo, a=escena[clave]) == antes_r1
+
+
+TOKEN = {"Authorization": f"Bearer {crear_access_token(str(uuid.uuid4()))}"}
+
+
+def test_delete_de_animal_no_existe():  # CA-17.3 / RN-07
+    assert client.delete(f"/animales/{uuid.uuid4()}", headers=TOKEN).status_code == 405
+
+
+@pytest.mark.parametrize("metodo", ["PUT", "PATCH", "DELETE"])
+def test_bitacora_no_se_edita_por_api(metodo):  # RF-19
+    assert client.request(metodo, f"/partos/{uuid.uuid4()}/bitacora", headers=TOKEN).status_code == 405
+
+
+@bd
+@pytest.mark.parametrize("sql", [
+    "UPDATE bitacora_auditoria SET operacion = operacion WHERE rancho_id = :r",
+    "DELETE FROM bitacora_auditoria WHERE rancho_id = :r",
+], ids=["update", "delete"])
+def test_bitacora_no_se_edita_en_la_bd(escena, sql):
+    """Ni el dueño del rancho, con el rol de la API, puede cambiar o borrar la bitácora."""
+    conteo = "SELECT count(*) FROM bitacora_auditoria WHERE rancho_id = :r"
+    antes = _contar(escena["productor_r2"], conteo, r=escena["r2"])
+    with pytest.raises(DBAPIError):
+        with como(escena["productor_r2"]) as conn:
+            conn.execute(text(sql), {"r": escena["r2"]})
+    assert _contar(escena["productor_r2"], conteo, r=escena["r2"]) == antes
