@@ -17,7 +17,7 @@ ZERO = "00000000-0000-4000-8000-000000000001"
 
 
 def conteos(**c):
-    base = dict(expuestas=0, prenadas=0, paridas=0, madres_paridas=0, crias_nacidas=0,
+    base = dict(expuestas=0, prenadas=0, paridas=0, partos=0, crias_nacidas=0,
                 nacidas_muertas=0, muertas_predestete=0, destetadas=0, suma_peso_destete=0)
     return base | c
 
@@ -25,7 +25,7 @@ def conteos(**c):
 # ---------- Cálculo (puro, sin BD; corre en CI) ----------
 
 def test_ca_10_1_diez_expuestas_nueve_prenadas_ocho_paridas_y_doce_crias():  # CA-10.1
-    r = calcular_indicadores(conteos(expuestas=10, prenadas=9, paridas=8, madres_paridas=8, crias_nacidas=12))
+    r = calcular_indicadores(conteos(expuestas=10, prenadas=9, paridas=8, partos=8, crias_nacidas=12))
     assert r["pct_prenez"]["valor"] == 90.0 and r["pct_prenez"]["texto"] == "90.0 %"
     assert r["pct_partos"]["valor"] == 88.9 and r["pct_partos"]["texto"] == "88.9 %"
     assert r["prolificidad"]["valor"] == 1.5 and r["prolificidad"]["texto"] == "1.50"
@@ -45,7 +45,7 @@ def test_ca_10_3_periodo_sin_expuestas_es_sin_datos_y_no_divide_entre_cero():  #
 
 
 def test_sin_expuestas_el_resto_de_los_indicadores_sigue_calculandose():
-    r = calcular_indicadores(conteos(madres_paridas=4, crias_nacidas=6))
+    r = calcular_indicadores(conteos(partos=4, crias_nacidas=6))
     assert r["pct_prenez"]["valor"] is None and r["pct_partos"]["valor"] is None
     assert r["prolificidad"]["valor"] == 1.5
 
@@ -86,7 +86,21 @@ def test_porcentajes_con_un_decimal(prenadas, expuestas, esperado):
 
 
 def test_prolificidad_con_dos_decimales():
-    assert calcular_indicadores(conteos(crias_nacidas=7, madres_paridas=3))["prolificidad"]["texto"] == "2.33"
+    assert calcular_indicadores(conteos(crias_nacidas=7, partos=3))["prolificidad"]["texto"] == "2.33"
+
+
+def test_la_prolificidad_cuenta_partos_y_no_hembras_distintas():
+    # Una hembra con dos partos gemelares en el periodo: 4 crías / 2 partos = 2.00 (no 4.00).
+    r = calcular_indicadores(conteos(crias_nacidas=4, partos=2))
+    assert r["prolificidad"]["texto"] == "2.00" and r["prolificidad"]["denominador"] == 2
+
+
+def test_ca_10_2_caso_oficial_hu46():  # CA-10.2 · docs/hu46_caso_prueba_indicadores.md
+    r = calcular_indicadores(conteos(expuestas=13, prenadas=11, paridas=10, partos=10, crias_nacidas=16,
+                                     muertas_predestete=3, destetadas=12, suma_peso_destete=208))
+    assert [r[k]["texto"] for k in ("pct_prenez", "pct_partos", "prolificidad",
+                                    "pct_mortalidad_nac_destete", "peso_promedio_destete_kg")] == \
+        ["84.6 %", "90.9 %", "1.60", "18.8 %", "17.3 kg"]
 
 
 def test_sin_token_da_401():
@@ -95,10 +109,9 @@ def test_sin_token_da_401():
 
 # ---------- Contra la BD ----------
 
-@pytest.fixture(scope="module")
-def d():
+def rancho_con_tecnico(nombre):
     aso = crear_asociacion_con_tecnico("tecnico")
-    r = crear_rancho_con_productor("Rancho HU-50")
+    r = crear_rancho_con_productor(nombre)
     with engine.begin() as conn:                      # rancho no tiene RLS
         conn.execute(text("UPDATE rancho SET asociacion_id = :a WHERE id = :r"),
                      {"a": aso["asociacion_id"], "r": r["rancho_id"]})
@@ -106,6 +119,21 @@ def d():
     r["h_tec"] = encabezados(aso["email"])
     r["url"] = f"/ranchos/{r['rancho_id']}"
     return r
+
+
+@pytest.fixture(scope="module")
+def d():
+    return rancho_con_tecnico("Rancho HU-50")
+
+
+def alta_de_parto(r, madre, fecha, crias):
+    """Parto de un mes cerrado, dado de alta por el técnico (HU-29)."""
+    parto = client.post(f"{r['url']}/altas-extemporaneas", headers=r["h_tec"], json={
+        "madre_id": madre, "fecha_parto": str(fecha), "metodo_concepcion": "MN", "crias": crias,
+        "fotos": [{"sha256": uuid.uuid4().hex * 2, "mime": "image/jpeg", "tamano_bytes": 245_000}],
+        "motivo": "El productor reportó el parto tarde por falta de señal en el rancho"})
+    assert parto.status_code == 201, parto.text
+    return [c["cria_id"] for c in parto.json()["crias"]]
 
 
 def indicadores(d, headers=None, **params):
@@ -133,12 +161,7 @@ def test_caso_ca_10_1_de_punta_a_punta_y_cria_muerta_antes_del_destete(d):  # CA
         nacidas = [{"sexo": "H", "nacio_vivo": True, "peso_nacimiento_kg": 3.2}]
         if i < 4:
             nacidas.append({"sexo": "M", "nacio_vivo": True, "peso_nacimiento_kg": 3.4})
-        parto = client.post(f"{d['url']}/altas-extemporaneas", headers=d["h_tec"], json={
-            "madre_id": madre, "fecha_parto": str(nace), "metodo_concepcion": "MN", "crias": nacidas,
-            "fotos": [{"sha256": uuid.uuid4().hex * 2, "mime": "image/jpeg", "tamano_bytes": 245_000}],
-            "motivo": "El productor reportó el parto tarde por falta de señal en el rancho"})
-        assert parto.status_code == 201, parto.text
-        crias += [c["cria_id"] for c in parto.json()["crias"]]
+        crias += alta_de_parto(d, madre, nace, nacidas)
     assert len(crias) == 12
 
     r = indicadores(d, desde=str(empadre - timedelta(days=5)), hasta=str(hoy))
@@ -160,8 +183,9 @@ def test_caso_ca_10_1_de_punta_a_punta_y_cria_muerta_antes_del_destete(d):  # CA
         destete = client.post(f"{d['url']}/destetes", headers=d["h"], json={
             "cria_id": cria, "fecha": str(nace + timedelta(days=60)), "peso_kg": peso, "destino": "engorda"})
         assert destete.status_code == 201, destete.text
-    client.post(f"/animales/{crias[1]}/baja", headers=d["h"], json={
+    baja = client.post(f"/animales/{crias[1]}/baja", headers=d["h"], json={
         "tipo": "muerte", "fecha": str(hoy - timedelta(days=2)), "causa": "Accidente"})
+    assert baja.status_code == 201, baja.text
     r = indicadores(d, desde=str(empadre - timedelta(days=5)), hasta=str(hoy))
     assert r["peso_promedio_destete_kg"]["valor"] == 17.5
     assert r["pct_mortalidad_nac_destete"]["valor"] == 8.3
@@ -211,3 +235,20 @@ def test_rancho_ajeno_da_404_y_fechas_invertidas_dan_422(d):
     resp = client.get(f"{d['url']}/indicadores", headers=d["h"], params={"desde": "2026-12-01", "hasta": "2026-01-01"})
     assert resp.status_code == 422
     assert client.get(f"{d['url']}/indicadores", headers=d["h"], params={"desde": "ayer"}).status_code == 422
+
+
+@bd
+def test_una_hembra_con_dos_partos_en_el_periodo_cuenta_dos_partos():
+    r = rancho_con_tecnico("Dos partos HU-50")
+    hoy = hoy_jalisco()
+    madre = crear_animal(r["productor_id"], r["rancho_id"], folio="M50-DOS",
+                         fecha_nacimiento=hoy - timedelta(days=1200))
+    gemelos = [{"sexo": "H", "nacio_vivo": True, "peso_nacimiento_kg": 3.2},
+               {"sexo": "M", "nacio_vivo": True, "peso_nacimiento_kg": 3.4}]
+    primero = hoy - timedelta(days=260)                # 190 días entre partos: más que el intervalo mínimo
+    for fecha in (primero, hoy - timedelta(days=70)):
+        alta_de_parto(r, madre, fecha, gemelos)
+
+    j = indicadores(r, desde=str(primero - timedelta(days=1)), hasta=str(hoy))
+    assert j["conteos"]["partos_periodo"] == 2 and j["conteos"]["hembras_paridas_periodo"] == 1
+    assert j["prolificidad"] == {"valor": 2.0, "texto": "2.00", "numerador": 4, "denominador": 2}

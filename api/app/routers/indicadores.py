@@ -27,7 +27,8 @@ EJEMPLO = {
     "pct_mortalidad_nac_destete": {"valor": 8.3, "texto": "8.3 %", "numerador": 1, "denominador": 12},
     "peso_promedio_destete_kg": {"valor": 17.5, "texto": "17.5 kg", "numerador": 35, "denominador": 2},
     "conteos": {"expuestas": 10, "prenadas": 9, "paridas": 8, "hembras_paridas_periodo": 8,
-                "crias_nacidas": 12, "nacidas_muertas": 0, "muertas_antes_destete": 1, "destetadas": 2},
+                "partos_periodo": 8, "crias_nacidas": 12, "nacidas_muertas": 0, "muertas_antes_destete": 1,
+                "destetadas": 2},
 }
 
 SQL_EMPADRES = """
@@ -40,6 +41,7 @@ SELECT count(DISTINCT hembra_id) AS expuestas,
 
 SQL_CRIAS = """
 SELECT count(DISTINCT p.madre_id) AS hembras_paridas_periodo,
+       count(DISTINCT p.id) AS partos_periodo,
        count(*) AS crias_nacidas,
        count(*) FILTER (WHERE NOT pc.nacio_vivo) AS nacidas_muertas,
        count(*) FILTER (WHERE pc.nacio_vivo AND EXISTS (
@@ -69,7 +71,7 @@ SELECT count(*) AS destetadas, coalesce(sum(ps.peso_kg), 0) AS suma_peso_destete
         "Calcula para el rancho y el periodo elegido (por defecto, del 1 de enero de este año a hoy):\n\n"
         "- **% de preñez** = preñadas / expuestas\n"
         "- **% de partos** = paridas / preñadas\n"
-        "- **Prolificidad** = crías nacidas / hembras paridas\n"
+        "- **Prolificidad** = crías nacidas / partos (una hembra que pare dos veces en el periodo cuenta dos partos)\n"
         "- **% de mortalidad nacimiento–destete** = crías muertas antes del destete / crías nacidas "
         "(cuenta las que nacieron muertas y las que murieron antes de destetarse)\n"
         "- **Peso promedio al destete** (kg)\n\n"
@@ -105,11 +107,11 @@ def indicadores_del_rancho(
                **conn.execute(text(SQL_DESTETE), params).mappings().one()}
     indicadores = calcular_indicadores({
         "expuestas": conteos["expuestas"], "prenadas": conteos["prenadas"], "paridas": conteos["paridas"],
-        "madres_paridas": conteos["hembras_paridas_periodo"], "crias_nacidas": conteos["crias_nacidas"],
+        "partos": conteos["partos_periodo"], "crias_nacidas": conteos["crias_nacidas"],
         "nacidas_muertas": conteos["nacidas_muertas"], "muertas_predestete": conteos["muertas_antes_destete"],
         "destetadas": conteos["destetadas"], "suma_peso_destete": conteos["suma_peso_destete"],
     })
     return {"rancho_id": rancho_id, "desde": desde, "hasta": hasta, **indicadores,
             "conteos": {k: conteos[k] for k in (
-                "expuestas", "prenadas", "paridas", "hembras_paridas_periodo", "crias_nacidas",
+                "expuestas", "prenadas", "paridas", "hembras_paridas_periodo", "partos_periodo", "crias_nacidas",
                 "nacidas_muertas", "muertas_antes_destete", "destetadas")}}

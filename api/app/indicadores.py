@@ -7,7 +7,7 @@ Fórmulas (SRS RF-10, contexto §8; D-09 sigue pendiente del caso oficial del Mt
 
     % preñez            = preñadas / expuestas
     % partos            = paridas / preñadas
-    prolificidad        = crías nacidas / hembras paridas
+    prolificidad        = crías nacidas / partos (una hembra que pare dos veces cuenta dos)
     % mortalidad        = crías muertas antes del destete / crías nacidas
     peso al destete     = promedio de los pesos de destete
 
@@ -43,7 +43,7 @@ def _numero(valor):
 def calcular_indicadores(c: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Los cinco indicadores a partir de los conteos del periodo.
 
-    Claves de `c`: expuestas, prenadas, paridas (empadres del periodo); madres_paridas,
+    Claves de `c`: expuestas, prenadas, paridas (empadres del periodo); partos,
     crias_nacidas, nacidas_muertas, muertas_predestete (partos del periodo);
     destetadas y suma_peso_destete (pesos de destete de esas crías).
     """
@@ -51,7 +51,7 @@ def calcular_indicadores(c: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {
         "pct_prenez": _indicador(c["prenadas"], c["expuestas"], 100, 1, "%"),
         "pct_partos": _indicador(c["paridas"], c["prenadas"], 100, 1, "%"),
-        "prolificidad": _indicador(c["crias_nacidas"], c["madres_paridas"], 1, 2, ""),
+        "prolificidad": _indicador(c["crias_nacidas"], c["partos"], 1, 2, ""),
         # CA-17.4: la cría muerta antes del destete cuenta, haya nacido muerta o no.
         "pct_mortalidad_nac_destete": _indicador(muertas, c["crias_nacidas"], 100, 1, "%"),
         "peso_promedio_destete_kg": _indicador(c["suma_peso_destete"], c["destetadas"], 1, 1, "kg"),

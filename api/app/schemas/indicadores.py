@@ -17,6 +17,7 @@ class Conteos(BaseModel):
     prenadas: int = Field(description="De las expuestas, las confirmadas gestantes (incluye las que ya parieron o abortaron)")
     paridas: int = Field(description="De las expuestas, las que ya parieron")
     hembras_paridas_periodo: int = Field(description="Hembras distintas con parto en el periodo")
+    partos_periodo: int = Field(description="Partos del periodo; denominador de la prolificidad")
     crias_nacidas: int = Field(description="Crías de los partos del periodo, vivas y muertas")
     nacidas_muertas: int
     muertas_antes_destete: int = Field(description="Nacieron vivas y murieron antes del destete")
