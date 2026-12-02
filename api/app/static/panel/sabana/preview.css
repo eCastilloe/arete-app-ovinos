@@ -1,0 +1,16 @@
+/* Host de revisión local; no es el shell de producción de HU-16. */
+@font-face{font-family:'Atkinson Hyperlegible';src:url('/fonts/atkinson_hyperlegible_regular.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:'Atkinson Hyperlegible';src:url('/fonts/atkinson_hyperlegible_bold.ttf') format('truetype');font-weight:700;font-display:swap}
+@font-face{font-family:'Barlow Condensed';src:url('/fonts/barlow_condensed_bold.ttf') format('truetype');font-weight:700;font-display:swap}
+*{box-sizing:border-box}body{margin:0;background:#EEF0EA;color:#17201C;font:18px/1.5 'Atkinson Hyperlegible',sans-serif}
+.preview-warning{padding:.6rem 1rem;text-align:center;background:#dce7db}
+.preview-header{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:1rem max(1.5rem,calc((100vw - 1060px)/2));background:#2D5B4A;color:white}
+.preview-header strong{font:700 2.5rem 'Barlow Condensed',sans-serif}
+.preview-main{max-width:1060px;margin:auto;padding:1.5rem}
+.preview-controls{border:1px solid #C9CFC8;padding:.5rem 1rem;border-radius:5px}
+.preview-controls summary{min-height:56px;align-content:center;cursor:pointer}
+.preview-controls nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+.preview-controls a{display:flex;align-items:center;min-height:56px;padding:.5rem .8rem;border:1px solid #2D5B4A;border-radius:4px;color:#2D5B4A;text-decoration:none}
+.preview-controls a[aria-current]{background:#2D5B4A;color:white}
+:focus-visible{outline:3px solid #17201C;outline-offset:3px}
+@media(max-width:600px){.preview-header{align-items:start;flex-direction:column}.preview-main{padding:1rem}}
