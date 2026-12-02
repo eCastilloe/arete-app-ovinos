@@ -63,6 +63,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.arete.app.data.repository.OfflineQueue
+import com.arete.app.data.repository.BirthRepository
+import com.arete.app.data.repository.BirthRepositoryFactory
+import com.arete.app.data.repository.RemoteBirthSource
+import com.arete.app.data.repository.toBirthContext
+import com.arete.app.data.model.RanchAction
 import com.arete.app.data.repository.SyncProcessor
 import com.arete.app.data.sync.SyncScheduler
 import android.os.Build
@@ -193,6 +198,19 @@ class AppContainer(private val context: Context) {
         return AnimalDischargeRepositoryFactory.create(context, tokenStorage,
             RemoteAnimalDischargeRepository({ animalApiService.animal(it).toRecord() }, dischargeApiService,
                 scope::ranches, tokenStorage::getSession, beforeWrite = { scope.check() }))
+    }
+    // HU-25: asistente de parto. Lee el rancho activo con el contexto del editor (permisos y rancho
+    // activo incluidos); en release no está disponible hasta que HU-26 lo conecte con la API.
+    val birthWizardAvailable = BirthRepositoryFactory.AVAILABLE
+    val birthRepository: BirthRepository? get() {
+        val scope = activeRanch.scope()
+        // Lectura, no edición: quien solo tiene permiso de captura también registra partos (HU-12).
+        val source = RemoteBirthSource(animalApiService, scope::ranches,
+            teamAllowsCapture = { ranchId -> teamRepository.currentAccess().let { it.ranchId == ranchId && it.allows(RanchAction.CAPTURE) } },
+            offline = { offlineSource(scope).load() })
+        return BirthRepositoryFactory.create(tokenStorage,
+            remote = { id -> scope.check(); source.load(id).also { scope.check() } },
+            demo = { id -> animalEditorRepository.loadEditor(id).toBirthContext(id) })
     }
     // HU-49: Sábana del rancho activo (HU-14) descargada de GET /ranchos/{id}/sabana (HU-48).
     val connectivity = ConnectivityMonitor(context)
