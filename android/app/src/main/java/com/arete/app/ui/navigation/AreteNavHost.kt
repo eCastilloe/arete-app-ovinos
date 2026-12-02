@@ -19,6 +19,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.arete.app.ui.screens.animal.AnimalDetailScreen
 import com.arete.app.ui.screens.birth.BirthWizardScreen
+import com.arete.app.ui.screens.birth.BirthDetailScreen
 import com.arete.app.ui.screens.team.TeamScreen
 import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
@@ -102,10 +103,18 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
         // Asistente de parto (HU-25): al terminar regresa a la ficha de la madre y la recarga.
         composable(AppRoutes.BIRTH_WIZARD,
             arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
-            BirthWizardScreen(onExit = { navController.popBackStack() }, onDone = {
+            BirthWizardScreen(onExit = { navController.popBackStack() }, onDone = { savedBirthId ->
                 navController.previousBackStackEntry?.savedStateHandle?.set("detailRefresh", System.nanoTime())
                 navController.popBackStack()
+                // HU-26/27: guardado en el servidor → se abre su detalle bloqueado.
+                savedBirthId?.let { navController.navigate(AppRoutes.birthDetail(it)) }
             })
+        }
+        // Detalle de parto bloqueado (HU-27): solo lectura, sin editar ni borrar (CA-06.4).
+        composable(AppRoutes.BIRTH_DETAIL,
+            arguments = listOf(navArgument(AppRoutes.ARG_BIRTH_ID) { type = NavType.StringType })) {
+            BirthDetailScreen(onBack = { navController.popBackStack() },
+                onAnimal = { id -> navController.navigate(AppRoutes.animalDetail(id)) { launchSingleTop = true } })
         }
         composable(AppRoutes.ANIMAL_EDITOR, arguments = listOf(navArgument("animalId") { defaultValue = "" })) {
             val backLabel = remember {
@@ -121,7 +130,8 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
         composable(AppRoutes.GENEALOGY,
             arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
             GenealogyScreen(onBack = { navController.popBackStack() },
-                onAnimalClick = { id -> navController.navigate(AppRoutes.animalDetail(id)) { launchSingleTop = true } })
+                onAnimalClick = { id -> navController.navigate(AppRoutes.animalDetail(id)) { launchSingleTop = true } },
+                onBirthClick = { id -> navController.navigate(AppRoutes.birthDetail(id)) })
         }
     }
 
