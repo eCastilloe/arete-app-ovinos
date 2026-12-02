@@ -38,8 +38,10 @@ def photo_origins():
 
 
 def expected_available(request):
-    return any(getattr(route, "path", None) == "/ranchos/{rancho_id}/partos-esperados"
-               and "GET" in getattr(route, "methods", ()) for route in request.app.routes)
+    # Desde FastAPI 0.163, app.routes ya no lista las rutas de los routers incluidos (quedan
+    # dentro de _IncludedRouter); el esquema OpenAPI sí las trae y FastAPI lo guarda en caché.
+    paths = request.app.openapi().get("paths", {})
+    return "get" in paths.get("/ranchos/{rancho_id}/partos-esperados", {})
 
 
 def reader_for(request, session):
