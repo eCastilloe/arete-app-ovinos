@@ -38,6 +38,8 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
     }
 
     val navController = rememberNavController()
+    // HU-25: el asistente de parto solo existe donde su guardado está disponible (debug hasta HU-26).
+    val birthWizard = (LocalContext.current.applicationContext as? AreteApplication)?.container?.birthWizardAvailable == true
     val startDestination = remember { if (isLoggedIn) AppRoutes.INVENTORY else AppRoutes.LOGIN }
 
     NavHost(navController = navController, startDestination = startDestination) {

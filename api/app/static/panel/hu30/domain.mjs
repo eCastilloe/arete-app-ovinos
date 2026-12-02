@@ -98,6 +98,42 @@ export function buildLateBirthPayload(draft) {
   };
 }
 
+function correctionLamb(lamb) {
+  return {
+    ...(lamb.original ? { orden: lamb.order } : {}),
+    ...(!lamb.original && lamb.alive && lamb.id ? { id: lamb.id } : {}),
+    sexo: lamb.sex,
+    nacio_vivo: lamb.alive,
+    peso_nacimiento_kg: optionalNumber(lamb.weight),
+    // El API sustituye la lista completa. Conservar las notas que no se editaron.
+    observaciones: lamb.observations ?? null,
+    ...((!lamb.original || !lamb.originalAlive) && lamb.alive && text(lamb.folio)
+      ? { folio: text(lamb.folio) } : {}),
+  };
+}
+
+/** Contrato HU-28: `orden` identifica la cría original, nunca su posición visual. */
+export function buildCorrectionPayload(draft) {
+  const original = draft.original;
+  if (!original) throw { status: 422, body: { detalle: 'Vuelve a abrir el parto para recuperar sus datos originales.' } };
+  const lambs = activeLambs(draft);
+  const orders = lambs.filter(lamb => lamb.original).map(lamb => lamb.order);
+  const originalOrders = new Set(original.lambs.map(lamb => lamb.order));
+  if (orders.some(order => !Number.isInteger(order) || !originalOrders.has(order))
+      || new Set(orders).size !== orders.length) {
+    throw { status: 422, body: { detalle: 'No se pudo identificar una cría original. Vuelve a abrir el parto.' } };
+  }
+  const payload = { motivo: text(draft.reason), fotos: buildLateBirthPayload(draft).fotos };
+  if (draft.motherId !== original.motherId) payload.madre_id = draft.motherId;
+  if (draft.birthDate !== original.birthDate) payload.fecha_parto = draft.birthDate;
+  const proposed = lambs.map(correctionLamb);
+  if (JSON.stringify(proposed) !== JSON.stringify(original.lambs.map(correctionLamb))) payload.crias = proposed;
+  if (!payload.madre_id && !payload.fecha_parto && !payload.crias) {
+    throw { status: 422, body: { detalle: 'Cambia la madre, la fecha o los datos de alguna cría antes de guardar.' } };
+  }
+  return payload;
+}
+
 const MESSAGES = {
   MES_EN_CURSO: 'Este parto es del mes en curso. El alta extemporánea es solo para meses cerrados.',
   OV001: 'El parto está bloqueado. La corrección necesita autorización de la Asociación.',
@@ -112,6 +148,9 @@ const MESSAGES = {
   FOTO_NO_RECIBIDA: 'Todavía no se recibe la foto. Reintenta la subida de evidencia.',
   FOTO_PENDIENTE: 'La evidencia todavía está pendiente de subir.',
   CORRECCION_CERRADA: 'La corrección está cerrada y no admite nuevas fotos.',
+  CORRECCION_EN_CURSO: 'Este parto ya tiene una corrección pendiente. Revisa su estado antes de volver a guardar.',
+  PARTO_CAMBIO: 'El parto cambió desde que se solicitó esta corrección. Revisa la bitácora con la Asociación antes de continuar.',
+  PARTO_ANULADO: 'Este parto está anulado y ya no se puede corregir.',
   ALMACENAMIENTO_NO_CONFIGURADO: 'El almacenamiento de fotos no está configurado. La evidencia sigue pendiente.',
   ALMACENAMIENTO_NO_DISPONIBLE: 'No se pudo contactar el almacenamiento. Reintenta la subida de evidencia.',
 };

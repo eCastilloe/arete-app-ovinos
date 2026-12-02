@@ -20,7 +20,11 @@
           <td>{{ format_date(birth.fecha_parto) }}</td>
           <td>{{ birth.crias_nacidas }} nacidas · {{ birth.crias_vivas }} vivas</td>
           <td>{{ 'Alta extemporánea' if birth.alta_extemporanea else 'Parto registrado' }}{% if birth.estado == 'corregido' %} · Corregido{% endif %}</td>
-          <td><a class="hu32-page-link" href="/panel/partos/{{ birth.id }}/bitacora">Ver bitácora</a></td>
+          <td><a class="hu32-page-link" href="/panel/partos/{{ birth.id }}/bitacora">Ver bitácora</a>
+            {% if can_correct and birth.estado != 'anulado' %}
+            <a class="hu32-page-link" href="/panel/correcciones/partos/{{ birth.id }}">Corregir parto</a>
+            {% endif %}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
