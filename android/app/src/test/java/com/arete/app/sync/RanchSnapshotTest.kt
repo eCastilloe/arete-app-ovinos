@@ -218,6 +218,26 @@ class RanchSnapshotTest {
             LocalChangesInventoryRepository({ server.copy(isDemo = true) }, repository, { "user-1" }).load())
     }
 
+    @Test fun withSignalAnAnimalCreatedAndEditedWithoutSignalShowsTheEdit() = runBlocking {
+        val repository = repository(page(1, 1, animal("m-1", "M1")))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        enqueue("actualizar", "new-1", form.copy(folio = "SIN-SENAL-EDITADO", breed = "Katahdin").apiBody(7, 1))
+        val server = InventorySnapshot("ranch-1", "Rancho Uno", listOf(
+            InventoryAnimal("m-1", "ranch-1", "M1", sex = AnimalSex.FEMALE, category = AnimalCategory.EWE, breed = "Dorper")))
+
+        // Con señal, antes de que termine el envío: se ve lo último capturado, igual que sin señal.
+        val inventory = LocalChangesInventoryRepository({ server }, repository, { "user-1" }).load()
+        assertEquals(listOf("M1", "SIN-SENAL-EDITADO"), inventory.animals.map { it.folio })
+        val detail = LocalChangesDetailRepository({ throw AnimalDetailNotFoundException() }, { ranch }, repository, { "user-1" })
+            .loadDetail("new-1")
+        assertEquals("SIN-SENAL-EDITADO", detail.animal.form.folio)
+        assertEquals("Katahdin", detail.animal.form.breed)
+        val offline = OfflineAnimalDetailRepository({ throw UnknownHostException("sin señal") },
+            OfflineRanchSource({ ranch }, { "user-1" }, repository)).loadDetail("new-1")
+        assertEquals(offline.animal.form.folio, detail.animal.form.folio)
+    }
+
     @Test fun withSignalTheDetailOfAnAnimalOnlyInThePhoneIsBuiltLocally() = runBlocking {
         val repository = repository(page(1, 1, animal("m-1", "M1")))
         repository.download("user-1", ranch)
@@ -227,6 +247,10 @@ class RanchSnapshotTest {
         assertEquals("SIN-SENAL", detail.animal.form.folio)
         assertEquals("M1", detail.motherLabel)
         assertTrue(detail.pendingSync)
+        // El rancho permite editar y capturar, pero la API todavía no tiene este animal: solo lectura.
+        assertTrue(ranch.canEdit)
+        assertFalse(detail.canEdit)
+        assertFalse(detail.canCapture)
         // Lo que no está ni en el servidor ni en la cola sigue sin estar disponible.
         assertThrows(AnimalDetailNotFoundException::class.java) {
             runBlocking { LocalChangesDetailRepository(notFound, { ranch }, repository, { "user-1" }).loadDetail("no-existe") }

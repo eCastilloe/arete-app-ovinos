@@ -70,6 +70,8 @@ class LocalChangesInventoryRepository(
 /**
  * HU-43, la ficha: con señal agrega el estado del animal y, si el servidor todavía no lo tiene
  * (alta pendiente o rechazada), la arma con lo capturado en el celular en lugar de decir "no disponible".
+ * Esa ficha es de solo lectura: con señal, editar, dar de baja o registrar un parto irían a la API,
+ * que todavía no tiene el animal (o lo rechazó).
  */
 class LocalChangesDetailRepository(
     private val delegate: AnimalDetailRepository,
@@ -96,7 +98,7 @@ class LocalChangesDetailRepository(
         val json = snapshots.localOnlyAnimals(user, ranch.ranchId).firstOrNull { it.get("id")?.asString == animalId } ?: return null
         val dto = Gson().fromJson(json, AnimalDetailDto::class.java)
         return dto.toAnimalDetail(animalId, ranch, readPhoto(ranch.ranchId, animalId))
-            .copy(syncBadge = snapshots.badges(user, ranch.ranchId)[animalId])
+            .copy(syncBadge = snapshots.badges(user, ranch.ranchId)[animalId], canEdit = false, canCapture = false)
     }
 }
 

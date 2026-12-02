@@ -94,14 +94,14 @@ class RanchSnapshotRepository(
      * o que rechazó. Se muestran con su estado para que lo capturado no desaparezca (CA-14.4).
      */
     suspend fun localOnlyAnimals(userId: String, ranchId: String): List<JsonObject> {
-        val creates = pending.allFor(userId, ranchId, OfflineAnimalEditorRepository.ENTITY)
-            .filter { it.operationType == "crear" && keepsLocalData(it) }
-        if (creates.isEmpty()) return emptyList()
+        val ops = pending.allFor(userId, ranchId, OfflineAnimalEditorRepository.ENTITY).filter(::keepsLocalData)
+        val ids = ops.filter { it.operationType == "crear" }.map { it.entityId }.toSet()
+        if (ids.isEmpty()) return emptyList()
         // Sobre la copia, para traducir raza y folio de los padres; sin copia quedan sin nombre.
         val saved = snapshots.find(userId, ranchId)
         val base = saved?.let { JsonParser.parseString(it.animalsJson).asJsonArray.map { a -> a.asJsonObject } }.orEmpty()
-        val ids = creates.map { it.entityId }.toSet()
-        return applyPending(base, saved?.let(::breedsOf).orEmpty(), ranchId, creates).first
+        // También las ediciones pendientes de esas altas, para que se vea lo último que se capturó.
+        return applyPending(base, saved?.let(::breedsOf).orEmpty(), ranchId, ops).first
             .filter { it.text("id") in ids }
     }
 
