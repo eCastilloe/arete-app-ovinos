@@ -1,8 +1,8 @@
-"""HU-49: formulario y entrega de archivo, sin asumir el contrato HTTP de HU-48.
+"""HU-49: formulario y entrega de archivo de la Sábana en el panel.
 
-HU-16 debe inyectar contexto autenticado, comprobar CSRF en su POST y montar
-la plantilla. El servicio real de exportación sigue pendiente de HU-47/HU-48.
-No se abre una ruta de producción ni se guarda el archivo en disco.
+La ruta real (app/routers/panel_sabana.py) inyecta la sesión, el CSRF y el rancho activo
+de HU-16, y el servicio que llama al endpoint de HU-48. Aquí se validan las fechas, que el
+rancho no cambie mientras se genera y que lo recibido sea un .xlsx. No se guarda en disco.
 """
 from dataclasses import dataclass
 from datetime import date

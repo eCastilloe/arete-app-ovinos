@@ -101,7 +101,7 @@ def render(request, session, *, error=None, values=None, status=200):
         request=request, name="sabana/form.html", status_code=status, headers=headers(), context={
             "export_context": context, "preview": True, "error": error,
             "offline": bool(session and session.scenario == "offline"),
-            "csrf_token": session.csrf if session else "",
+            "csrf": session.csrf if session else "",
             "form_action": "/preview/download", "back_url": None,
             "values": values or {"born_from": "", "born_to": "", "include_inactive": False},
             "preview_ranches": [{"label": name, "url": preview_url(key, session.scenario), "active": key == session.ranch} for key, name in RANCHES.items()] if session else [],
@@ -138,7 +138,7 @@ async def download(request: Request):
     try:
         if session is None:
             raise SabanaError(401, "Tu sesión venció. Vuelve a iniciar sesión.")
-        if not secrets.compare_digest(str(form.get("csrf_token", "")), session.csrf):
+        if not secrets.compare_digest(str(form.get("csrf", "")), session.csrf):
             raise SabanaError(403, "Vuelve a abrir el formulario antes de descargar.")
         if session.scenario == "offline":
             raise SabanaError(503, OFFLINE_MESSAGE)
