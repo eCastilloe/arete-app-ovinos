@@ -193,21 +193,45 @@ def test_session_without_ranch_shows_no_data(client, monkeypatch):
     assert not client.calls
 
 
-def test_birth_list_marks_births_with_pending_photo(client, monkeypatch):
-    """HU-44: el panel marca los partos guardados sin señal cuya foto aún no se sube."""
+def _pending_photo(monkeypatch, **fields):
     original = panel.api
 
     async def with_pending_photo(request, method, path, **kwargs):
         response = await original(request, method, path, **kwargs)
         if urlsplit(path).path == f"/ranchos/{RANCHES['a']['id']}/partos":
-            return httpx.Response(200, json=[row | {"foto_pendiente": True} for row in response.json()])
+            return httpx.Response(200, json=[row | {"foto_pendiente": True} | fields for row in response.json()])
         return response
     monkeypatch.setattr(panel, "api", with_pending_photo)
 
+
+def test_birth_from_the_app_says_the_phone_uploads_the_photo(client, monkeypatch):
+    """HU-44: el parto capturado en la app sube su foto solo cuando el celular tiene señal."""
+    _pending_photo(monkeypatch, alta_extemporanea=False, estado="registrado")
     response = client.get("/panel/partos")
     assert response.status_code == 200
-    assert response.text.count("⚠ Foto pendiente de subir") == 1
-    assert "1 parto de esta página tiene la foto pendiente de subir" in response.text
+    assert response.text.count("⚠ Foto pendiente de subir</span>") == 1
+    assert "1 parto capturado en la app tiene la foto pendiente de subir" in response.text
+    assert "Se sube sola cuando el celular que lo capturó tenga señal" in response.text
+    assert "desde el panel" not in response.text
+
+
+def test_late_birth_photo_does_not_upload_by_itself(client, monkeypatch):
+    """HU-44: la foto de un alta extemporánea la sube el navegador del panel, no un celular."""
+    _pending_photo(monkeypatch, alta_extemporanea=True)
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert response.text.count("⚠ Foto pendiente de subir desde el panel") == 1
+    assert "1 alta extemporánea de esta página tiene la foto pendiente de subir desde el panel" in response.text
+    assert "No se sube sola" in response.text
+    assert "celular" not in response.text
+
+
+def test_annulled_birth_is_not_marked(client, monkeypatch):
+    _pending_photo(monkeypatch, alta_extemporanea=False, estado="anulado")
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert "Foto pendiente de subir" not in response.text
+    assert "hu32-photo-pending-summary" not in response.text
 
 
 def test_birth_list_without_pending_photo_has_no_mark(client):
