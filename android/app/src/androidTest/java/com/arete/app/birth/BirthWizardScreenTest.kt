@@ -143,6 +143,22 @@ class BirthWizardScreenTest {
         assertEquals(1, done)
     }
 
+    // HU-26: el diálogo final dice si quedó bloqueado en el servidor, en el celular o con la foto por subir.
+    @Test fun receiptExplainsWhereTheBirthWasSaved() {
+        var state by androidx.compose.runtime.mutableStateOf(ready(BirthStep.SUMMARY).copy(
+            receipt = BirthReceipt("p1", "101", "Gemelar", 2, 2, lambFolios = listOf("101-261118-1", "101-261118-2"))))
+        compose.setContent { AreteTheme { BirthWizardContent(state, BirthWizardActions()) } }
+        compose.onNodeWithTag("birth-receipt-title").assertTextEquals("Parto guardado y bloqueado")
+        compose.onNodeWithTag("birth-receipt-folios").assertTextEquals("Crías en el inventario: 101-261118-1, 101-261118-2")
+        compose.onNodeWithTag("birth-receipt-photo-pending").assertDoesNotExist()
+        state = state.copy(receipt = state.receipt!!.copy(photoPending = true))
+        compose.onNodeWithTag("birth-receipt-photo-pending").assertIsDisplayed()
+        state = state.copy(receipt = BirthReceipt("p1", "101", "Gemelar", 2, 2, queued = true, photoPending = true))
+        compose.onNodeWithTag("birth-receipt-title").assertTextEquals("Guardado en el celular")
+        compose.onNodeWithTag("birth-receipt-queued").assertIsDisplayed()
+        compose.onNodeWithTag("birth-receipt-ok").assertHeightIsAtLeast(56.dp)
+    }
+
     // Docs/05 pantalla 03: "Registrar parto" en la ficha de una hembra activa con permiso de CAPTURA (HU-12).
     @Test fun detailOffersBirthOnlyToActiveFemalesWithCapture() {
         var opened: String? = null
