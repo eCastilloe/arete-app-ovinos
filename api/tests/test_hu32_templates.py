@@ -67,4 +67,6 @@ def test_untrusted_text_is_escaped_in_templates():
 
 def test_no_production_preview_routes_are_mounted():
     from app.main import app as production
+    # app.routes solo ve las rutas montadas directo; las de routers incluidos salen en OpenAPI.
     assert not any(getattr(route, "path", "").startswith("/preview") for route in production.routes)
+    assert not any(path.startswith("/preview") for path in production.openapi()["paths"])
