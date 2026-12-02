@@ -215,9 +215,11 @@ def test_delete_del_animal_responde_405_y_no_lo_borra(r):  # CA-17.3, RN-07
 
 
 def test_ninguna_ruta_de_la_api_expone_delete_de_animales():  # CA-17.3
-    for ruta in app.routes:
-        if "animal" in getattr(ruta, "path", ""):
-            assert "DELETE" not in getattr(ruta, "methods", set()), ruta.path
+    # FastAPI 0.163 ya no lista en app.routes las rutas de los routers incluidos; OpenAPI sí.
+    rutas = {ruta: metodos for ruta, metodos in app.openapi()["paths"].items() if "animal" in ruta}
+    assert rutas, "No se encontró ninguna ruta de animales: la prueba no estaría revisando nada"
+    for ruta, metodos in rutas.items():
+        assert "delete" not in metodos, ruta
 
 
 @bd

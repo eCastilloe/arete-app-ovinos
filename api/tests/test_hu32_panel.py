@@ -139,7 +139,18 @@ def test_missing_or_revoked_session_cannot_query(client, monkeypatch, path):
     assert not client.calls
 
 
-def test_missing_hu37_is_unavailable_not_an_empty_success(client):
+def test_expected_births_api_is_detected_in_the_real_app():
+    # FastAPI 0.163 ya no lista en app.routes las rutas de los routers incluidos; con HU-37
+    # en main, el panel debe detectar /ranchos/{rancho_id}/partos-esperados.
+    class Request:
+        pass
+    request = Request()
+    request.app = app
+    assert panel_hu32.expected_available(request)
+
+
+def test_missing_hu37_is_unavailable_not_an_empty_success(client, monkeypatch):
+    monkeypatch.setattr(panel_hu32, "expected_available", lambda request: False)
     response = client.get("/panel/partos-esperados")
     assert response.status_code == 503
     assert "todavía no está disponible" in response.text
