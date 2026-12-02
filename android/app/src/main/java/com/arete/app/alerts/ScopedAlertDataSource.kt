@@ -2,7 +2,7 @@ package com.arete.app.alerts
 
 import com.arete.app.data.repository.ActiveRanchRepository
 
-/** La futura fuente HU-37 debe consultar el rancho activo y devolver su mismo ID. */
+/** La fuente consulta el rancho activo; si cambia mientras responde, sus datos se descartan. */
 class ScopedAlertDataSource(private val active: ActiveRanchRepository,
     private val delegate: AlertDataSource) : AlertDataSource {
     override suspend fun load(): AlertInput? {

@@ -6,9 +6,9 @@ import java.time.ZoneId
 
 // Este source set no entra en release. Los avisos demo no tocan ningún rancho real.
 object AlertDataSourceFactory {
-    fun create(tokenStorage: TokenStorage): AlertDataSource = AlertDataSource {
-        // Cuenta real: la fuente llega con HU-37 (ventanas de parto); mientras, sin avisos.
-        if (tokenStorage.getSession()?.isDemo == true) DemoAlerts.input() else null
+    fun create(tokenStorage: TokenStorage, remote: AlertDataSource): AlertDataSource = AlertDataSource {
+        // Cuenta real: ventanas de HU-37, crías lactantes y parámetros del rancho (HU-39 parte 2).
+        if (tokenStorage.getSession()?.isDemo == true) DemoAlerts.input() else remote.load()
     }
 }
 

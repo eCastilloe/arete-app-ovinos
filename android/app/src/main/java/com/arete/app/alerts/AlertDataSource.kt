@@ -15,8 +15,8 @@ data class AlertInput(
  * De dónde salen los datos de los avisos. Las pantallas y el worker solo conocen esta
  * interfaz (igual que LectorArete), así que cambiar la fuente no toca las reglas.
  *
- * Fuente real pendiente: la ventana de parto viene de los eventos reproductivos (HU-37)
- * y la fecha de nacimiento de las crías todavía no llega a la app.
+ * Fuente real: RemoteAlertDataSource (ventanas de HU-37, crías lactantes y parámetros del
+ * rancho, con copia guardada para avisar sin internet).
  */
 fun interface AlertDataSource {
     /** null cuando no hay sesión o no hay datos: no se muestra ningún aviso. */
