@@ -63,6 +63,22 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.arete.app.data.repository.OfflineQueue
+import com.arete.app.data.repository.BirthRepository
+import com.arete.app.data.repository.BirthRepositoryFactory
+import com.arete.app.data.repository.BirthPhotoUploader
+import com.arete.app.data.repository.PreferencesPendingBirthPhotoStore
+import com.arete.app.data.repository.RemoteBirthRepository
+import com.arete.app.data.repository.SimulatedBirthRepository
+import com.arete.app.data.remote.BirthApiService
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import com.arete.app.data.repository.RemoteBirthSource
+import com.arete.app.data.repository.BirthDetailRepository
+import com.arete.app.data.repository.RemoteBirthDetailRepository
+import com.arete.app.data.repository.toBirthContext
+import com.arete.app.data.model.RanchAction
 import com.arete.app.data.repository.SyncProcessor
 import com.arete.app.data.sync.SyncScheduler
 import android.os.Build
@@ -74,6 +90,10 @@ import com.arete.app.data.remote.GenealogyApiService
 import com.arete.app.data.repository.GenealogyRepository
 import com.arete.app.data.repository.GenealogyRepositoryFactory
 import com.arete.app.data.repository.RemoteGenealogyRepository
+import com.arete.app.alerts.AlertApiService
+import com.arete.app.alerts.AlertScope
+import com.arete.app.alerts.PreferencesAlertInputCache
+import com.arete.app.alerts.RemoteAlertDataSource
 import com.arete.app.data.local.SabanaFileStore
 import com.arete.app.data.remote.ConnectivityMonitor
 import com.arete.app.data.remote.SabanaApiService
@@ -190,6 +210,63 @@ class AppContainer(private val context: Context) {
             RemoteAnimalDischargeRepository({ animalApiService.animal(it).toRecord() }, dischargeApiService,
                 scope::ranches, tokenStorage::getSession, beforeWrite = { scope.check() }))
     }
+    // HU-25/HU-26: asistente de parto. Lee la madre y el rancho activo con permiso de lectura y decide la
+    // captura con puede_capturar (HU-12); guarda en la API y, sin señal, el parto va a la cola (HU-42).
+    private val birthApiService = createService(authenticatedClient, BirthApiService::class.java)
+    // La URL firmada ya autoriza la subida y la lectura en el bucket (HU-05): esas peticiones van sin la
+    // sesión de la API y sin log, para que el token temporal de la URL no quede en logcat.
+    private val storageClient = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
+    private val pendingBirthPhotos = PreferencesPendingBirthPhotoStore(context)
+    val birthPhotoUploader = BirthPhotoUploader(birthApiService, pendingBirthPhotos,
+        put = { url, headers, bytes ->
+            withContext(Dispatchers.IO) {
+                val type = (headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value ?: BirthPhotoUploader.MIME).toMediaType()
+                val request = Request.Builder().url(url).put(bytes.toRequestBody(type))
+                    .apply { headers.forEach { (name, value) -> header(name, value) } }.build()
+                storageClient.newCall(request).execute().use { it.code }
+            }
+        })
+    val birthRepository: BirthRepository get() {
+        val scope = activeRanch.scope()
+        // Lectura, no edición: quien solo tiene permiso de captura también registra partos (HU-12).
+        val source = RemoteBirthSource(animalApiService, scope::ranches,
+            teamAllowsCapture = { ranchId -> teamRepository.currentAccess().let { it.ranchId == ranchId && it.allows(RanchAction.CAPTURE) } },
+            offline = { offlineSource(scope).load() })
+        return BirthRepositoryFactory.create(tokenStorage,
+            RemoteBirthRepository({ id -> scope.check(); source.load(id).also { scope.check() } }, birthApiService,
+                queue = { ranchId, birthId, body -> offlineQueue.enqueue(ranchId, RemoteBirthRepository.ENTITY, birthId, "crear", body) },
+                uploader = birthPhotoUploader,
+                userId = { tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId },
+                // CA-21.4: al registrar el parto se quitan sus avisos de parto (HU-39).
+                onSaved = { birth -> birth.breedingEventId?.let { alertRunner.cancelForBirth(it) } },
+                retryLater = { SyncScheduler.request(context) },
+                beforeWrite = { scope.check() }),
+            // El modo demo (sin servidor) conserva el guardado simulado de HU-25.
+            SimulatedBirthRepository({ id -> animalEditorRepository.loadEditor(id).toBirthContext(id) }))
+    }
+
+    // HU-27: detalle del parto bloqueado. La foto se baja con la URL firmada (sin la sesión de la API);
+    // si todavía no se sube, se muestra la copia que quedó en el celular.
+    val birthDetailRepository: BirthDetailRepository get() {
+        val scope = activeRanch.scope()
+        return RemoteBirthDetailRepository(birthApiService,
+            activeRanchId = { scope.check().ranch.ranchId },
+            download = { url ->
+                withContext(Dispatchers.IO) {
+                    storageClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                        if (!response.isSuccessful) throw java.io.IOException("Foto no disponible (${response.code})")
+                        response.body?.bytes() ?: throw java.io.IOException("Foto vacía")
+                    }
+                }
+            },
+            localPhoto = { photoId -> pendingBirthPhotos.all().firstOrNull { it.photoId == photoId }?.path?.takeIf { java.io.File(it).isFile } })
+    }
+
+    /** HU-26: sube las fotos de parto que quedaron pendientes (después de enviar la cola). */
+    suspend fun uploadPendingBirthPhotos() {
+        tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId?.let { birthPhotoUploader.uploadPending(it) }
+    }
     // HU-49: Sábana del rancho activo (HU-14) descargada de GET /ranchos/{id}/sabana (HU-48).
     val connectivity = ConnectivityMonitor(context)
     val sabanaSessionContext = activeRanch.context.map { sabanaContext(it)?.sessionKey }.distinctUntilChanged()
@@ -204,7 +281,14 @@ class AppContainer(private val context: Context) {
     // HU-39: avisos locales de parto y destete.
     val alertPresenter = NotificationAlertPresenter(context)
     val alertRunner = AlertRunner(
-        ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage)),
+        ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage, RemoteAlertDataSource(
+            scope = {
+                val ranch = activeRanch.current()?.takeUnless { it.isDemo }
+                val userId = tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId
+                if (ranch != null && userId != null) AlertScope(userId, ranch.ranch.ranchId) else null
+            },
+            api = createService(authenticatedClient, AlertApiService::class.java),
+            cache = PreferencesAlertInputCache(context)))),
         PreferencesShownAlertStore(context),
         alertPresenter
     )

@@ -33,6 +33,7 @@ import java.util.Locale
 fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) -> Unit,
     refreshKey: Long = 0L, backLabel: String = "Volver al inventario",
     onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
+    onBirth: ((String) -> Unit)? = null,
     viewModel: AnimalDetailViewModel = viewModel(factory = AnimalDetailViewModel.Factory)) {
     val state by viewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -43,14 +44,14 @@ fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) 
     }
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.reload() }
     AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge, onGenealogy,
-        onRetryWeights = viewModel::reloadWeights)
+        onRetryWeights = viewModel::reloadWeights, onBirth = onBirth)
 }
 
 @Composable
 internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, onBack: () -> Unit,
     onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario",
     onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
-    onRetryWeights: () -> Unit = {}) {
+    onRetryWeights: () -> Unit = {}, onBirth: ((String) -> Unit)? = null) {
     val detail = state.detail
     val scroll = rememberScrollState()
     Scaffold(bottomBar = {
@@ -131,6 +132,11 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         DetailValue("Criador", form.breeder)
                         DetailValue("Propietario actual", form.owner)
                         if (form.notes.isNotBlank()) DetailValue("Notas", form.notes)
+                        // HU-25: "Registrar parto" es la acción principal de una hembra activa (docs/05, pantalla 03).
+                        // Pide permiso de captura, no de edición (HU-12): el servidor exige puede_capturar.
+                        if (onBirth != null && detail.canCapture && female && animal.situation == AnimalSituation.ACTIVE &&
+                            !animal.isDeleted && !animal.isExternal)
+                            AreteButton("Registrar parto", { onBirth(animal.id) }, Modifier.testTag("detail-birth"))
                         if (detail.canEdit) AreteButton("Editar ficha", { onEdit(animal.id) }, Modifier.testTag("detail-edit"))
                         // HU-22: la baja solo se ofrece con permiso de edición y a un animal activo del rancho.
                         val canDischarge = detail.canEdit && animal.situation == AnimalSituation.ACTIVE &&

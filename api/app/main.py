@@ -8,6 +8,7 @@ from app.routers import auth, animales, correcciones, encargados, fotos, partos,
 from app.routers import bitacora, parametros, pesos, sabana, sync, indicadores
 from app.routers import panel
 from app.routers import panel_hu30
+from app.routers import panel_hu30_corrections
 from app.routers import panel_hu32
 from app.routers import panel_sabana
 from app.errores import OV
@@ -99,6 +100,7 @@ STATIC_PANEL = Path(__file__).resolve().parent / "static" / "panel"
 app.mount("/panel/static", StaticFiles(directory=str(STATIC_PANEL)), name="panel_static")
 app.include_router(panel.router)
 app.include_router(panel_hu30.router)
+app.include_router(panel_hu30_corrections.router)
 app.include_router(panel_hu32.router)
 app.include_router(panel_sabana.router)
 app.include_router(auth.router)

@@ -99,7 +99,7 @@ def test_sin_token_da_401():  # no usa la BD
     assert _get(uuid.uuid4()).status_code == 401
 @bd
 def test_errores_ov_se_traducen():
-    @app.get("/_prueba_ov")
+    @app.get("/_prueba_ov", include_in_schema=False)  # solo de prueba: fuera de /docs y de la batería HU-15
     def _ruta(conn: DbUsuario):
         conn.execute(text(
             "DO $$ BEGIN RAISE EXCEPTION USING ERRCODE = 'OV009', MESSAGE = 'x'; END $$"))

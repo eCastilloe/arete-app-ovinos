@@ -22,6 +22,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             SyncOutcome.DONE -> {
                 // La copia del rancho se actualiza con lo que el servidor acaba de aplicar (HU-42).
                 container.refreshRanchSnapshot()
+                // HU-26: con los partos ya en el servidor, se suben sus fotos pendientes.
+                container.uploadPendingBirthPhotos()
                 Result.success()
             }
             SyncOutcome.STOPPED -> Result.success()

@@ -5,7 +5,10 @@
         <exclude domain="file" path="animal-photos/" />
         <exclude domain="file" path="datastore/session.preferences_pb" />
         <exclude domain="sharedpref" path="avisos.xml" />
+        <exclude domain="sharedpref" path="avisos_datos.xml" />
         <exclude domain="sharedpref" path="animal_photos.xml" />
+        <!-- HU-26: fotos de parto por subir; dependen de la cola y la sesión de este celular. -->
+        <exclude domain="sharedpref" path="fotos_parto_pendientes.xml" />
         <!-- HU-42: cada instalación genera su propio identificador de dispositivo. -->
         <exclude domain="sharedpref" path="dispositivo.xml" />
 </full-backup-content>

@@ -50,7 +50,8 @@ def detalle_parto(conn, parto_id: UUID) -> dict:
     if parto is None:
         raise HTTPException(404, "Parto no encontrado")
     crias = conn.execute(text("""
-        SELECT pc.orden, pc.sexo, pc.nacio_vivo, pc.peso_nacimiento_kg, pc.cria_id, a.folio
+        SELECT pc.orden, pc.sexo, pc.nacio_vivo, pc.peso_nacimiento_kg, pc.cria_id, a.folio,
+               pc.observaciones
           FROM parto_cria pc
           LEFT JOIN animal a ON a.id = pc.cria_id
          WHERE pc.parto_id = :p AND pc.eliminado_en IS NULL
