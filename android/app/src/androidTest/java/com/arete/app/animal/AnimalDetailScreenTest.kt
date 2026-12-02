@@ -185,4 +185,20 @@ class AnimalDetailScreenTest {
         assertEquals("a1", selected)
         compose.onNodeWithTag("edit-a1").assertDoesNotExist()
     }
+
+    /** HU-43: el aviso de la ficha dice el estado y, si se rechazó, el motivo y que lo capturado se conserva. */
+    @Test fun syncNoticeShowsStateAndRejectionReason() {
+        var value by mutableStateOf(detail().copy(syncBadge = SyncBadge(SyncState.PENDING)))
+        compose.setContent { AreteTheme { AnimalDetailContent(AnimalDetailState(false, value, onDate = day), {}, {}, {}, {}) } }
+        compose.onNodeWithTag("detail-sync").assertIsDisplayed()
+            .assertTextEquals("⏳ Pendiente de sincronizar: se guardó en el celular y se enviará solo cuando haya señal.")
+        compose.runOnIdle { value = value.copy(syncBadge = SyncBadge(SyncState.SYNCED)) }
+        compose.onNodeWithTag("detail-sync").assertTextEquals("✓ Sincronizado: el cambio ya está en el servidor.")
+        compose.runOnIdle { value = value.copy(syncBadge = SyncBadge(SyncState.REJECTED, "El folio ya está en uso")) }
+        compose.onNodeWithTag("detail-sync")
+            .assertTextEquals("⚠ No se pudo enviar: El folio ya está en uso. Lo capturado se conserva en este celular.")
+        compose.onNodeWithTag("detail-female").assertIsDisplayed()
+        compose.runOnIdle { value = value.copy(syncBadge = null) }
+        compose.onNodeWithTag("detail-sync").assertDoesNotExist()
+    }
 }
