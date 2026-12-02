@@ -71,6 +71,12 @@ import com.arete.app.data.remote.GenealogyApiService
 import com.arete.app.data.repository.GenealogyRepository
 import com.arete.app.data.repository.GenealogyRepositoryFactory
 import com.arete.app.data.repository.RemoteGenealogyRepository
+import com.arete.app.data.local.SabanaFileStore
+import com.arete.app.data.remote.ConnectivityMonitor
+import com.arete.app.data.remote.SabanaApiService
+import com.arete.app.data.repository.RemoteSabanaRepository
+import com.arete.app.data.repository.SabanaRepositoryFactory
+import com.arete.app.data.repository.sabanaContext
 
 class AppContainer(private val context: Context) {
 
@@ -178,6 +184,14 @@ class AppContainer(private val context: Context) {
             RemoteAnimalDischargeRepository({ animalApiService.animal(it).toRecord() }, dischargeApiService,
                 scope::ranches, tokenStorage::getSession, beforeWrite = { scope.check() }))
     }
+    // HU-49: Sábana del rancho activo (HU-14) descargada de GET /ranchos/{id}/sabana (HU-48).
+    val connectivity = ConnectivityMonitor(context)
+    val sabanaSessionContext = activeRanch.context.map { sabanaContext(it)?.sessionKey }.distinctUntilChanged()
+    private val currentSabanaContext: suspend () -> com.arete.app.data.model.SabanaContext? =
+        { sabanaContext(activeRanch.current()) }
+    val sabanaRepository = SabanaRepositoryFactory.create(tokenStorage,
+        RemoteSabanaRepository(createService(authenticatedClient, SabanaApiService::class.java), currentSabanaContext))
+    val sabanaFileStore = SabanaFileStore(context.applicationContext, currentSabanaContext)
     // HU-54 cambia solo esta línea por el lector NFC/QR real.
     val lectorArete: LectorArete = SimulatedLectorArete()
 
