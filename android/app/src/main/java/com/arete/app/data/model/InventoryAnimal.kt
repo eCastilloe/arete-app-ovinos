@@ -40,5 +40,9 @@ data class InventorySnapshot(
     val ranchName: String,
     val animals: List<InventoryAnimal>,
     val isDemo: Boolean = false,
-    val canEdit: Boolean = false
+    val canEdit: Boolean = false,
+    /** HU-42: sin señal, el inventario sale de la copia guardada en este momento. */
+    val savedOfflineAt: java.time.Instant? = null,
+    /** Animales con un alta o edición que todavía no llega al servidor. */
+    val pendingSyncIds: Set<String> = emptySet()
 )

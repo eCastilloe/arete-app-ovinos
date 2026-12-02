@@ -24,6 +24,7 @@ import com.arete.app.data.model.*
 import com.arete.app.ui.components.AreteButton
 import com.arete.app.ui.components.AreteSecondaryButton
 import com.arete.app.ui.theme.*
+import com.arete.app.ui.screens.inventory.offlineNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -31,6 +32,8 @@ import java.util.Locale
 @Composable
 fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) -> Unit,
     refreshKey: Long = 0L, backLabel: String = "Volver al inventario",
+    onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
+    onBirth: ((String) -> Unit)? = null,
     viewModel: AnimalDetailViewModel = viewModel(factory = AnimalDetailViewModel.Factory)) {
     val state by viewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -40,12 +43,15 @@ fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) 
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.reload() }
-    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel)
+    AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge, onGenealogy,
+        onRetryWeights = viewModel::reloadWeights, onBirth = onBirth)
 }
 
 @Composable
 internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, onBack: () -> Unit,
-    onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario") {
+    onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario",
+    onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
+    onRetryWeights: () -> Unit = {}, onBirth: ((String) -> Unit)? = null) {
     val detail = state.detail
     val scroll = rememberScrollState()
     Scaffold(bottomBar = {
@@ -75,6 +81,11 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         val ink = if (female) FemaleText else MaleText
                         Text(detail.ranchName, style = MaterialTheme.typography.titleMedium)
                         if (detail.isDemo) Text("Modo de prueba · datos de ejemplo", style = MaterialTheme.typography.bodySmall)
+                        // HU-42: sin señal la ficha sale de la copia guardada del rancho.
+                        offlineNotice(detail.savedOfflineAt)?.let { Text(it, color = AlertText,
+                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("detail-offline")) }
+                        if (detail.pendingSync) Text("Pendiente de enviar: se guardó en el celular y se enviará cuando haya señal.",
+                            color = AlertText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("detail-pending"))
                         Column(Modifier.fillMaxWidth().background(if (female) FemaleBackground else MaleBackground,
                             MaterialTheme.shapes.medium).testTag(if (female) "detail-female" else "detail-male").padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,6 +112,10 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                             Modifier.testTag("detail-circumference"))
                         if (!female && animal.lastTesticularCircumferenceCm != null && detail.circumferenceDate != null)
                             DetailValue("Fecha de la medición", runCatching { java.time.LocalDate.parse(detail.circumferenceDate).format(BirthDateFormat) }.getOrDefault("Sin registrar"))
+                        if (state.weights != AnimalWeightsState.Hidden) {
+                            HorizontalDivider(color = Line)
+                            WeightsSection(state.weights, onRetryWeights)
+                        }
                         HorizontalDivider(color = Line)
                         Text("Foto", style = MaterialTheme.typography.titleLarge)
                         DetailPhoto(form.photoPath)
@@ -117,7 +132,20 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         DetailValue("Criador", form.breeder)
                         DetailValue("Propietario actual", form.owner)
                         if (form.notes.isNotBlank()) DetailValue("Notas", form.notes)
+                        // HU-25: "Registrar parto" es la acción principal de una hembra activa (docs/05, pantalla 03).
+                        // Pide permiso de captura, no de edición (HU-12): el servidor exige puede_capturar.
+                        if (onBirth != null && detail.canCapture && female && animal.situation == AnimalSituation.ACTIVE &&
+                            !animal.isDeleted && !animal.isExternal)
+                            AreteButton("Registrar parto", { onBirth(animal.id) }, Modifier.testTag("detail-birth"))
                         if (detail.canEdit) AreteButton("Editar ficha", { onEdit(animal.id) }, Modifier.testTag("detail-edit"))
+                        // HU-22: la baja solo se ofrece con permiso de edición y a un animal activo del rancho.
+                        val canDischarge = detail.canEdit && animal.situation == AnimalSituation.ACTIVE &&
+                            !animal.isDeleted && !animal.isExternal
+                        if (onDischarge != null && canDischarge)
+                            AreteSecondaryButton("Dar de baja", { onDischarge(animal.id) }, Modifier.testTag("open-discharge"))
+                        // HU-23: la familia es de consulta; también la ve quien no puede editar.
+                        if (onGenealogy != null)
+                            AreteSecondaryButton("Ver familia", { onGenealogy(animal.id) }, Modifier.testTag("detail-genealogy"))
                     }
                 }
                 AreteSecondaryButton("Ir a Inicio", onHome, Modifier.testTag("detail-home"))
@@ -133,6 +161,63 @@ private fun DetailValue(label: String, value: String, modifier: Modifier = Modif
         Text(value.ifBlank { "Sin registrar" }, style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+/** HU-36: tabla de pesos y GDP por tramo, con los valores que calcula la API. */
+@Composable
+private fun WeightsSection(weights: AnimalWeightsState, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("weights-section"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Pesos y ganancia diaria", style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() })
+        when (weights) {
+            AnimalWeightsState.Hidden -> Unit
+            AnimalWeightsState.Loading -> Text("Cargando pesos…", style = MaterialTheme.typography.bodyLarge)
+            AnimalWeightsState.Unavailable -> Text("El historial de pesos no está disponible en modo de prueba.",
+                style = MaterialTheme.typography.bodyLarge)
+            AnimalWeightsState.Error -> {
+                Text("No pudimos cargar los pesos.", color = AlertText,
+                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("weights-error"))
+                AreteSecondaryButton("Volver a cargar pesos", onRetry, Modifier.testTag("weights-retry"))
+            }
+            is AnimalWeightsState.Loaded -> WeightsTable(weights.history)
+        }
+    }
+}
+
+@Composable
+private fun WeightsTable(history: WeightHistory) {
+    if (history.points.isEmpty()) {
+        Text("Sin pesajes registrados.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("weights-empty"))
+        return
+    }
+    DetailValue("GDP del nacimiento al destete", history.gdpBirthToWeaning?.let(::gdp)
+        ?: "Sin dato: falta el peso al nacer o el destete", Modifier.testTag("weights-gdp-birth-weaning"))
+    DetailValue("GDP del destete a los 150 días", history.gdpWeaningTo150?.let(::gdp)
+        ?: "Sin dato: falta el destete o el peso a 150 días", Modifier.testTag("weights-gdp-weaning-150"))
+    Text("Pesos registrados", style = MaterialTheme.typography.titleMedium)
+    history.points.forEachIndexed { index, point ->
+        Column(Modifier.fillMaxWidth().background(White, MaterialTheme.shapes.small).padding(12.dp)
+            .testTag("weights-point-$index"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("${weightTypeLabel(point.type)} · ${point.date.format(BirthDateFormat)}", style = MaterialTheme.typography.labelLarge)
+            Text("${decimal(point.weightKg)} kg" + (point.ageDays?.let { " · ${it} ${if (it == 1) "día" else "días"} de edad" } ?: ""),
+                style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+    if (history.segments.isNotEmpty()) {
+        Text("Ganancia entre pesajes", style = MaterialTheme.typography.titleMedium)
+        history.segments.forEachIndexed { index, segment ->
+            Column(Modifier.fillMaxWidth().background(White, MaterialTheme.shapes.small).padding(12.dp)
+                .testTag("weights-segment-$index"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("${weightTypeLabel(segment.fromType)} → ${weightTypeLabel(segment.toType)}",
+                    style = MaterialTheme.typography.labelLarge)
+                val change = (if (segment.gainKg >= 0) "+" else "−") + "${decimal(kotlin.math.abs(segment.gainKg))} kg"
+                Text("${segment.days} ${if (segment.days == 1) "día" else "días"} · $change · " +
+                    (segment.gdpKgPerDay?.let(::gdp) ?: "sin GDP (mismo día)"), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+private fun gdp(value: Double) = String.format(Locale.forLanguageTag("es-MX"), "%.3f kg/día", value)
 
 @Composable
 private fun DetailPhoto(path: String?) {

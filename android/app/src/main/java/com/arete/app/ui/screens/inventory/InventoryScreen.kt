@@ -38,10 +38,10 @@ import java.util.Locale
 @Composable
 fun InventoryScreen(onHome: () -> Unit, viewModel: InventoryViewModel = viewModel(factory = InventoryViewModel.Factory),
     onAdd: (() -> Unit)? = null, onEdit: ((String) -> Unit)? = null, refreshKey: Long = 0L,
-    onOpen: ((String) -> Unit)? = null) {
+    onOpen: ((String) -> Unit)? = null, dischargeSaved: Boolean = false) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.retry() }
-    InventoryContent(state, viewModel::search, viewModel::selectCategory, viewModel::toggleDischarged, viewModel::retry, onHome, onAdd, onEdit, onOpen)
+    InventoryContent(state, viewModel::search, viewModel::selectCategory, viewModel::toggleDischarged, viewModel::retry, onHome, onAdd, onEdit, onOpen, dischargeSaved)
 }
 
 @Composable
@@ -54,7 +54,8 @@ internal fun InventoryContent(
     onHome: () -> Unit,
     onAdd: (() -> Unit)? = null,
     onEdit: ((String) -> Unit)? = null,
-    onOpen: ((String) -> Unit)? = null
+    onOpen: ((String) -> Unit)? = null,
+    dischargeSaved: Boolean = false
 ) {
     val listState = rememberLazyListState()
     val contentFocus = remember { FocusRequester() }
@@ -96,8 +97,13 @@ internal fun InventoryContent(
                         modifier = Modifier.semantics { heading() })
                     if (!state.isLoading && state.error == null) {
                         Text(state.ranchName, style = MaterialTheme.typography.titleMedium)
-                        Text(if (state.isDemo) "Datos de ejemplo · prueba local" else "Datos consultados del rancho",
-                            style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        Text(when {
+                            state.isDemo -> "Datos de ejemplo · prueba local"
+                            state.offlineNotice != null -> state.offlineNotice
+                            else -> "Datos consultados del rancho"
+                        }, style = MaterialTheme.typography.bodySmall,
+                            color = if (state.offlineNotice != null) AlertText else InkSecondary,
+                            modifier = Modifier.testTag("inventory-source"))
                     }
                 }
             }
@@ -115,6 +121,9 @@ internal fun InventoryContent(
                     }
                 }
                 else -> {
+                    if (dischargeSaved) item(key = "discharge-saved") {
+                        Text("Baja registrada. La ficha y los pesajes se conservan en Bajas.", style = MaterialTheme.typography.bodyLarge)
+                    }
                     if (state.canEdit && onAdd != null) item(key = "add-animal", contentType = "controls") {
                         AreteButton("Agregar animal", { finishTyping(); onAdd() }, Modifier.testTag("add-animal"))
                     }
@@ -185,7 +194,7 @@ internal fun InventoryContent(
                         }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("inventory-empty"))
                     }
                     items(state.animals, key = { it.id }, contentType = { "animal" }) { animal ->
-                        AnimalRow(animal, if (state.canEdit) onEdit else null, onOpen)
+                        AnimalRow(animal, if (state.canEdit) onEdit else null, onOpen, pending = animal.id in state.pendingSyncIds)
                     }
                 }
             }
@@ -194,7 +203,8 @@ internal fun InventoryContent(
 }
 
 @Composable
-private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onOpen: ((String) -> Unit)?) {
+private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onOpen: ((String) -> Unit)?,
+                      pending: Boolean = false) {
     Column(Modifier.fillMaxWidth().testTag("animal-${animal.id}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimalTag(animal, Modifier.width(118.dp))
@@ -206,6 +216,9 @@ private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onOp
                     style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
             }
         }
+        // HU-42: capturado sin señal; se envía solo cuando haya conexión.
+        if (pending) Text("Pendiente de enviar", style = MaterialTheme.typography.bodyMedium, color = AlertText,
+            modifier = Modifier.testTag("pending-${animal.id}"))
         animal.siniiga?.let { number ->
             Text("SINIIGA $number", style = MaterialTheme.typography.bodySmall, color = Ink,
                 modifier = Modifier.background(Siniiga, MaterialTheme.shapes.extraSmall).padding(horizontal = 8.dp, vertical = 4.dp))

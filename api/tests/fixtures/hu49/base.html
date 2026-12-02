@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}HU-49 · Revisión local{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('panel_static', path='sabana/preview.css') }}">
+{% block estilos %}{% endblock %}{% block scripts %}{% endblock %}</head>
+<body>
+<aside class="preview-warning">Prueba local · Sin conexión a ranchos reales</aside>
+<header class="preview-header"><strong>Arete</strong><span>Panel de la Asociación</span></header>
+<main class="preview-main">
+  <details class="preview-controls"><summary>Cambiar escenario de prueba</summary>
+    <nav aria-label="Ranchos de prueba">{% for link in preview_ranches %}<a href="{{ link.url }}"{% if link.active %} aria-current="true"{% endif %}>{{ link.label }}</a>{% endfor %}</nav>
+    <nav aria-label="Escenarios de prueba">{% for link in preview_scenarios %}<a href="{{ link.url }}"{% if link.active %} aria-current="true"{% endif %}>{{ link.label }}</a>{% endfor %}</nav>
+  </details>
+  {% block content %}{% endblock %}
+</main>
+</body></html>

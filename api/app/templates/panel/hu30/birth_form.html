@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Corregir parto' if mode == 'correction' else 'Alta extemporánea' }} · Arete{% endblock %}
+{% block scripts %}
+{% if live_panel %}<script type="module" src="/panel/static/hu30/panel.mjs"></script>{% endif %}
+{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/panel/static/hu30/form.css">
+<section class="birth-editor" data-birth-editor>
+  {% if hu30_preview_warning %}<p class="birth-notice" role="status">Prueba local · API simulada. No se guarda nada en un rancho real ni se suben fotos.</p>{% endif %}
+  <div class="birth-heading">
+    <p class="birth-eyebrow">Partos · Asociación</p>
+    <h1>{{ 'Corregir un parto' if mode == 'correction' else 'Registrar un parto atrasado' }}</h1>
+    <p>Viendo el rancho <strong>{{ ranch_name }}</strong></p>
+    {% if live_panel %}<a href="{{ '/panel/partos' if mode == 'correction' else '/panel/ranchos' }}">{{ 'Volver a los partos' if mode == 'correction' else 'Volver a mis ranchos' }}</a>{% endif %}
+  </div>
+  {% if not can_correct %}
+  <div class="birth-notice" role="alert">
+    <h2>No tienes permiso para esta acción</h2>
+    <p>Solo la Asociación o un Técnico autorizado puede corregir o registrar partos atrasados en este rancho.</p>
+  </div>
+  {% else %}
+  <p class="birth-intro">{{ 'Revisa los datos originales y prepara los cambios. El registro original se conserva.' if mode == 'correction' else 'Registra nacimientos de un mes cerrado. El motivo y la foto quedarán como evidencia.' }}</p>
+  {% if mode == 'correction' and correction_available %}<p class="birth-help">Al guardar se registra la solicitud, se sube la foto y después se aplican los cambios. Mantén esta página abierta hasta confirmar el resultado.</p>{% endif %}
+  {% if mode == 'correction' and not correction_available %}
+  <div class="birth-notice" role="status">Puedes preparar la corrección. Guardarla estará disponible cuando se conecte el servicio de correcciones.</div>
+  {% endif %}
+  <noscript><p class="birth-notice">Activa JavaScript para completar el formulario y adjuntar la evidencia.</p></noscript>
+  <form data-birth-form novalidate>
+    <fieldset data-capture>
+      <legend>1. Datos del parto</legend>
+      <div class="birth-grid">
+        <div>
+          <label for="mother">Madre <span>(obligatorio)</span></label>
+          <select id="mother" name="motherId" aria-describedby="mother-error" required>
+            <option value="">Selecciona la madre</option>
+            {% for mother in mothers %}<option value="{{ mother.id }}">{{ mother.label }}</option>{% endfor %}
+          </select>
+          <p class="birth-error" id="mother-error" data-error="motherId"></p>
+        </div>
+        <div>
+          <label for="birth-date">Fecha del parto <span>(obligatorio)</span></label>
+          <input id="birth-date" name="birthDate" type="date" max="{{ today }}" required aria-describedby="date-help date-error">
+          <p class="birth-help" id="date-help">{{ 'Conserva la fecha original si no necesita corregirse.' if mode == 'correction' else 'Debe pertenecer a un mes anterior al actual.' }}</p>
+          <p class="birth-error" id="date-error" data-error="birthDate"></p>
+        </div>
+      </div>
+      {% if mode == 'correction' %}
+      <details class="birth-original">
+        <summary>Ver los datos originales</summary>
+        <p>Madre: {{ original_mother }} · Fecha: {{ initial.birthDate }}</p>
+        <ul>{% for lamb in initial.lambs %}<li>{{ lamb.folio or ('Cría ' ~ loop.index) }} · {{ '♀ Hembra' if lamb.sex == 'H' else '♂ Macho' }} · {{ 'Nació viva' if lamb.alive else 'Nació muerta' }}{% if lamb.weight %} · {{ lamb.weight }} kg{% endif %}</li>{% endfor %}</ul>
+      </details>
+      {% endif %}
+    </fieldset>
+    <fieldset data-capture>
+      <legend>2. Crías</legend>
+      <p class="birth-help">Entre 1 y 5 crías. Indica también las que nacieron muertas.</p>
+      <div data-lambs></div>
+      <button type="button" class="birth-secondary" data-add-lamb>Añadir cría</button>
+      <p class="birth-error" data-error="lambs"></p>
+    </fieldset>
+    <fieldset data-capture>
+      <legend>3. Motivo y evidencia</legend>
+      <label for="reason">Motivo <span>(obligatorio)</span></label>
+      <textarea id="reason" name="reason" rows="3" maxlength="1000" required aria-describedby="reason-help reason-error"></textarea>
+      <p class="birth-help" id="reason-help">Explica por qué {{ 'se corrige' if mode == 'correction' else 'se registra tarde' }}. Mínimo 10 caracteres, sin contar espacios al inicio y al final.</p>
+      <p class="birth-error" id="reason-error" data-error="reason"></p>
+      <label for="evidence">Foto de las crías con la madre <span>(obligatorio)</span></label>
+      <input id="evidence" type="file" accept="image/jpeg,image/webp" aria-describedby="photo-help photo-error">
+      <p class="birth-help" id="photo-help">JPG o WebP, hasta 5 MB. Usa una foto clara de las crías junto a su madre.</p>
+      <p class="birth-error" id="photo-error" data-error="photo"></p>
+      <div class="birth-photo" data-photo-preview hidden><img alt="Foto de evidencia seleccionada"><p data-photo-name></p></div>
+    </fieldset>
+    {% if mode == 'correction' and correction_available %}
+    <fieldset data-capture>
+      <legend>4. Revisar y confirmar</legend>
+      <p data-change-summary></p>
+      <p>Las crías retiradas quedarán anuladas; el registro original seguirá en la bitácora.</p>
+      <label class="birth-alive" for="confirm-correction"><input id="confirm-correction" type="checkbox" data-confirm-correction>Revisé los datos y confirmo esta corrección.</label>
+    </fieldset>
+    {% endif %}
+    <div class="birth-notice birth-failure" data-failure role="alert" tabindex="-1" hidden></div>
+    <div class="birth-actions">
+      <p data-form-status role="status">Completa los datos, el motivo y la foto para guardar.</p>
+      <button type="submit" class="birth-primary" data-save disabled>{{ 'Confirmar y guardar corrección' if mode == 'correction' else 'Guardar alta extemporánea' }}</button>
+    </div>
+  </form>
+  <section class="birth-result" data-result tabindex="-1" hidden>
+    <p class="birth-eyebrow">Detalle del parto</p>
+    <h2 data-result-title></h2>
+    <p data-result-summary></p>
+    <p data-evidence-status role="status"></p>
+    {% if mode == 'correction' and live_panel %}<p><a href="/panel/partos/{{ initial.id }}/bitacora">Ver la bitácora del parto</a></p>{% endif %}
+    <button type="button" class="birth-primary" data-retry hidden>Reintentar subir la foto</button>
+  </section>
+  <script type="application/json" data-birth-config>{{ {'mode': mode, 'today': today, 'initial': initial, 'correctionAvailable': correction_available, 'csrf': csrf|default(''), 'storageOrigin': storage_origin|default(none)}|tojson }}</script>
+  {% endif %}
+</section>
+{% endblock %}

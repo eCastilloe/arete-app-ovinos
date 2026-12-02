@@ -5,9 +5,18 @@ object AppRoutes {
     const val TEAM = "team"
     const val HOME = "home"
     const val INVENTORY = "inventory"
+    const val SABANA = "sabana"
     // Ficha del animal (HU-20). La usan el inventario y "Leer arete" (HU-53).
     const val ARG_ANIMAL_ID = "animalId"
     const val ANIMAL_DETAIL = "animal/{$ARG_ANIMAL_ID}"
+    const val GENEALOGY = "animal/{$ARG_ANIMAL_ID}/familia"
+    fun genealogy(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/familia"
+    const val ANIMAL_DISCHARGE = "animal/{$ARG_ANIMAL_ID}/baja"
+    fun animalDischarge(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/baja"
+
+    // Asistente de parto (HU-25): parte de la ficha de la madre.
+    const val BIRTH_WIZARD = "animal/{$ARG_ANIMAL_ID}/parto"
+    fun birthWizard(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/parto"
 
     const val ANIMAL_EDITOR = "animal-editor?animalId={animalId}"
     fun animalEditor(animalId: String = ""): String = "animal-editor?animalId=${android.net.Uri.encode(animalId)}"
