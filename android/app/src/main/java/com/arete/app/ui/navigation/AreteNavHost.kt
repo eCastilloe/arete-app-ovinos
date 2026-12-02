@@ -23,6 +23,7 @@ import com.arete.app.ui.screens.home.HomeScreen
 import com.arete.app.ui.screens.login.LoginScreen
 import com.arete.app.ui.screens.inventory.InventoryScreen
 import com.arete.app.ui.screens.genealogy.GenealogyScreen
+import com.arete.app.ui.screens.sabana.SabanaDestination
 
 @Composable
 fun AreteNavHost(isLoggedIn: Boolean?) {
@@ -46,9 +47,12 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                     navController.navigate(AppRoutes.animalDetail(animalId))
                 },
                 onTeam = { navController.navigate(AppRoutes.TEAM) { launchSingleTop = true } },
-                onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } }
+                onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } },
+                onExport = { navController.navigate(AppRoutes.SABANA) { launchSingleTop = true } }
             )
         }
+        // HU-49: generar, guardar y compartir la Sábana del rancho activo.
+        composable(AppRoutes.SABANA) { SabanaDestination(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.TEAM) { TeamScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.INVENTORY) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("inventoryRefresh", 0L).collectAsState()
