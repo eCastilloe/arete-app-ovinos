@@ -11,6 +11,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.arete.app.ui.screens.animal.AnimalEditorScreen
 import com.arete.app.ui.screens.animal.AnimalDischargeScreen
+import com.arete.app.ui.screens.animal.AnimalWeighingScreen
+import com.arete.app.data.repository.WeighingResult
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -88,6 +90,8 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
             arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })
         ) { entry ->
             val refresh by entry.savedStateHandle.getStateFlow("detailRefresh", 0L).collectAsState()
+            // HU-34: aviso del pesaje recién guardado, que deja la pantalla "Pesar" al regresar.
+            val weighingNotice by entry.savedStateHandle.getStateFlow<String?>("weighingNotice", null).collectAsState()
             val backLabel = remember {
                 when (navController.previousBackStackEntry?.destination?.route) {
                     AppRoutes.HOME -> "Volver a Inicio"
@@ -101,7 +105,20 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onDischarge = { id -> navController.navigate(AppRoutes.animalDischarge(id)) },
                 onGenealogy = { id -> navController.navigate(AppRoutes.genealogy(id)) },
                 onBirth = { id -> navController.navigate(AppRoutes.birthWizard(id)) },
-                refreshKey = refresh, backLabel = backLabel)
+                onWeigh = { id -> entry.savedStateHandle["weighingNotice"] = null; navController.navigate(AppRoutes.animalWeighing(id)) },
+                notice = weighingNotice, refreshKey = refresh, backLabel = backLabel)
+        }
+        // HU-34: al guardar regresa a la ficha, la recarga y avisa si el pesaje quedó en el celular.
+        composable(AppRoutes.ANIMAL_WEIGHING,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
+            AnimalWeighingScreen(onBack = { navController.popBackStack() }, onSaved = { result ->
+                navController.previousBackStackEntry?.savedStateHandle?.let { detail ->
+                    detail["weighingNotice"] = if (result == WeighingResult.SAVED_OFFLINE)
+                        "Pesaje guardado en el celular; se enviará cuando haya señal." else "Pesaje guardado."
+                    detail["detailRefresh"] = System.nanoTime()
+                }
+                navController.popBackStack()
+            })
         }
         // Asistente de parto (HU-25): al terminar regresa a la ficha de la madre y la recarga.
         composable(AppRoutes.BIRTH_WIZARD,

@@ -24,8 +24,15 @@ class MemoryPendingOperations : PendingOperationDao {
         .filter { it.status == PendingOperationEntity.STATUS_PENDING && it.userId == userId &&
             it.ranchId == ranchId && it.entityName == entityName }
         .sortedBy { it.sequence }
+    override suspend fun allFor(userId: String, ranchId: String, entityName: String) = rows.value
+        .filter { it.userId == userId && it.ranchId == ranchId && it.entityName == entityName }
+        .sortedBy { it.sequence }
+    override fun observeFor(userId: String, ranchId: String, entityName: String): Flow<List<PendingOperationEntity>> =
+        rows.map { list -> list.filter { it.userId == userId && it.ranchId == ranchId && it.entityName == entityName }
+            .sortedBy { it.sequence } }
     override suspend fun saveResult(opId: String, status: String, code: String?, detail: String?, version: Int?) {
-        rows.value = rows.value.map { if (it.opId == opId) it.copy(status = status, resultCode = code, resultDetail = detail, serverVersion = version) else it }
+        rows.value = rows.value.map { if (it.opId == opId) it.copy(status = status, resultCode = code, resultDetail = detail, serverVersion = version,
+            resolvedAt = System.currentTimeMillis()) else it }
     }
     fun byOp(opId: String) = rows.value.single { it.opId == opId }
 }

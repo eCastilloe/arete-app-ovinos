@@ -10,6 +10,18 @@
   {% if error %}
     {{ error_message(error) }}
   {% elif births %}
+  {# HU-44: partos cuya foto de evidencia todavía no llega al almacenamiento. La app reintenta sola
+     la de sus partos; la de un alta extemporánea solo se reintenta en la página del panel donde se
+     registró (el archivo vive ahí). Un parto anulado no se marca. #}
+  {% set pending = births | selectattr('foto_pendiente') | rejectattr('estado', 'equalto', 'anulado') | list %}
+  {% set from_app = pending | rejectattr('alta_extemporanea') | list | length %}
+  {% set from_panel = pending | selectattr('alta_extemporanea') | list | length %}
+  {% if from_app %}
+  <p class="hu32-photo-pending-summary" role="status">{{ from_app }} {{ 'parto capturado' if from_app == 1 else 'partos capturados' }} en la app {{ 'tiene' if from_app == 1 else 'tienen' }} la foto pendiente de subir. Se sube sola cuando el celular que lo capturó tenga señal.</p>
+  {% endif %}
+  {% if from_panel %}
+  <p class="hu32-photo-pending-summary" role="status">{{ from_panel }} {{ 'alta extemporánea' if from_panel == 1 else 'altas extemporáneas' }} de esta página {{ 'tiene' if from_panel == 1 else 'tienen' }} la foto pendiente de subir desde el panel. No se sube sola: solo se puede reintentar en la página donde se registró el alta, mientras siga abierta.</p>
+  {% endif %}
   <div class="hu32-table-scroll" role="region" aria-label="Partos del rancho" tabindex="0">
     <table class="hu32-schedule">
       <thead><tr><th scope="col">Madre</th><th scope="col">Fecha</th><th scope="col">Crías</th><th scope="col">Registro</th><th scope="col">Consulta</th></tr></thead>
@@ -19,7 +31,8 @@
           <th scope="row">{{ female_tag(birth.madre_folio) }}</th>
           <td>{{ format_date(birth.fecha_parto) }}</td>
           <td>{{ birth.crias_nacidas }} nacidas · {{ birth.crias_vivas }} vivas</td>
-          <td>{{ 'Alta extemporánea' if birth.alta_extemporanea else 'Parto registrado' }}{% if birth.estado == 'corregido' %} · Corregido{% endif %}</td>
+          <td>{{ 'Alta extemporánea' if birth.alta_extemporanea else 'Parto registrado' }}{% if birth.estado == 'corregido' %} · Corregido{% endif %}
+            {% if birth.foto_pendiente and birth.estado != 'anulado' %}<span class="hu32-photo-pending">⚠ Foto pendiente de subir{{ ' desde el panel' if birth.alta_extemporanea }}</span>{% endif %}</td>
           <td><a class="hu32-page-link" href="/panel/partos/{{ birth.id }}/bitacora">Ver bitácora</a>
             {% if can_correct and birth.estado != 'anulado' %}
             <a class="hu32-page-link" href="/panel/correcciones/partos/{{ birth.id }}">Corregir parto</a>
