@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.arete.app.AreteApplication
 import com.arete.app.data.model.InventoryCategory
 import com.arete.app.data.model.InventorySnapshot
+import com.arete.app.data.model.SyncBadge
 import com.arete.app.data.repository.InventoryRepository
 import com.arete.app.data.repository.InventoryUnavailableException
 import com.arete.app.data.repository.NoAssignedRanchException
@@ -24,8 +25,11 @@ import kotlinx.coroutines.withContext
 
 class InventoryViewModel(
     private val repository: InventoryRepository,
-    private val savedState: SavedStateHandle = SavedStateHandle()
+    private val savedState: SavedStateHandle = SavedStateHandle(),
+    /** HU-43: estado de sincronización por animal; se emite de nuevo cada vez que cambia la cola. */
+    private val syncBadges: (String) -> Flow<Map<String, SyncBadge>> = { emptyFlow() }
 ) : ViewModel() {
+    private var watchingBadges: Job? = null
     private var snapshot: InventorySnapshot? = null
     private var filters = InventoryFilters(
         category = InventoryCategory.entries.firstOrNull { it.name == savedState.get<String>("category") }
@@ -41,6 +45,7 @@ class InventoryViewModel(
 
     fun retry() {
         if (loading?.isActive == true) return
+        watchingBadges?.cancel()
         loading = viewModelScope.launch {
             snapshot = null
             mutableState.value = InventoryUiState(filters = filters)
@@ -65,6 +70,21 @@ class InventoryViewModel(
             } catch (e: Exception) {
                 InventoryUiState(isLoading = false, filters = filters, error = "No pudimos cargar el inventario. Revisa tu conexión e intenta de nuevo.")
             }
+            // Después de publicar la lista, para que una marca nueva no quede tapada por la carga.
+            snapshot?.takeUnless { it.isDemo }?.let { watchBadges(it.ranchId) }
+        }
+    }
+
+    /** Al sincronizar o rechazarse un registro, la marca de la fila cambia sin recargar la lista. */
+    private fun watchBadges(ranchId: String) {
+        watchingBadges?.cancel()
+        watchingBadges = viewModelScope.launch {
+            syncBadges(ranchId).distinctUntilChanged().collect { badges ->
+                val current = snapshot?.takeIf { it.ranchId == ranchId } ?: return@collect
+                if (current.syncBadges == badges) return@collect
+                snapshot = current.copy(syncBadges = badges)
+                mutableState.value = projectInventory(snapshot!!, filters)
+            }
         }
     }
 
@@ -87,7 +107,8 @@ class InventoryViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as AreteApplication
-                InventoryViewModel(app.container.inventoryRepository, createSavedStateHandle())
+                InventoryViewModel(app.container.inventoryRepository, createSavedStateHandle(),
+                    app.container::observeSyncBadges)
             }
         }
     }

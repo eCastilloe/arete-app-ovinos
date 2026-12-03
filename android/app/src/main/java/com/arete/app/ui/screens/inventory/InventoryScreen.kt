@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arete.app.data.model.*
 import com.arete.app.ui.components.AreteButton
 import com.arete.app.ui.components.AreteSecondaryButton
+import com.arete.app.ui.components.SyncBadgeText
 import com.arete.app.ui.theme.*
 import java.util.Locale
 
@@ -194,7 +195,7 @@ internal fun InventoryContent(
                         }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("inventory-empty"))
                     }
                     items(state.animals, key = { it.id }, contentType = { "animal" }) { animal ->
-                        AnimalRow(animal, if (state.canEdit) onEdit else null, onOpen, pending = animal.id in state.pendingSyncIds)
+                        AnimalRow(animal, if (state.canEdit) onEdit else null, onOpen, sync = state.syncBadges[animal.id])
                     }
                 }
             }
@@ -204,7 +205,7 @@ internal fun InventoryContent(
 
 @Composable
 private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onOpen: ((String) -> Unit)?,
-                      pending: Boolean = false) {
+                      sync: SyncBadge? = null) {
     Column(Modifier.fillMaxWidth().testTag("animal-${animal.id}"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimalTag(animal, Modifier.width(118.dp))
@@ -216,9 +217,8 @@ private fun AnimalRow(animal: InventoryAnimal, onEdit: ((String) -> Unit)?, onOp
                     style = MaterialTheme.typography.bodyMedium, color = InkSecondary)
             }
         }
-        // HU-42: capturado sin señal; se envía solo cuando haya conexión.
-        if (pending) Text("Pendiente de enviar", style = MaterialTheme.typography.bodyMedium, color = AlertText,
-            modifier = Modifier.testTag("pending-${animal.id}"))
+        // HU-43: lo capturado en este celular dice si ya llegó al servidor o por qué no.
+        sync?.let { SyncBadgeText(it, Modifier.testTag("sync-${animal.id}")) }
         animal.siniiga?.let { number ->
             Text("SINIIGA $number", style = MaterialTheme.typography.bodySmall, color = Ink,
                 modifier = Modifier.background(Siniiga, MaterialTheme.shapes.extraSmall).padding(horizontal = 8.dp, vertical = 4.dp))

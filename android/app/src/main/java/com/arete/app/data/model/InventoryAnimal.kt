@@ -43,6 +43,9 @@ data class InventorySnapshot(
     val canEdit: Boolean = false,
     /** HU-42: sin señal, el inventario sale de la copia guardada en este momento. */
     val savedOfflineAt: java.time.Instant? = null,
+    /** HU-43: estado de sincronización de lo capturado en este celular, por animal. */
+    val syncBadges: Map<String, SyncBadge> = emptyMap()
+) {
     /** Animales con un alta o edición que todavía no llega al servidor. */
-    val pendingSyncIds: Set<String> = emptySet()
-)
+    val pendingSyncIds: Set<String> get() = syncBadges.filterValues { it.state == SyncState.PENDING }.keys
+}

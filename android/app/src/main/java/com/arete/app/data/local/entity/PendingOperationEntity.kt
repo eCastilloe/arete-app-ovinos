@@ -25,7 +25,9 @@ data class PendingOperationEntity(
     val status: String = STATUS_PENDING,
     val resultCode: String? = null,
     val resultDetail: String? = null,
-    val serverVersion: Int? = null
+    val serverVersion: Int? = null,
+    // HU-43: cuándo llegó la respuesta del servidor (ms desde epoch); null mientras sigue pendiente.
+    val resolvedAt: Long? = null
 ) {
     companion object {
         const val STATUS_PENDING = "pending"
