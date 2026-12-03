@@ -41,6 +41,7 @@ class AlertRunner(
         }
         val today = now.atZone(input.zone).toLocalDate()
         val current = AlertRules.alertsFor(today, input.births, input.lambs, input.settings)
+            .map { it.copy(ranchId = input.ranchId) }
         val currentKeys = current.map { it.key }.toSet()
         val shown = store.shown()
 
@@ -60,6 +61,14 @@ class AlertRunner(
         val keys = BIRTH_ALERTS.map { "${it.name}:$eventId" }.toSet()
         keys.forEach(presenter::cancel)
         store.replace(store.shown() - keys)
+    }
+
+    /** HU-35: actualiza la copia y quita el aviso bajo el mismo candado que usa el recorrido. */
+    suspend fun cancelForWeaning(animalId: String, updateSource: suspend () -> Unit = {}) = mutex.withLock {
+        updateSource()
+        val key = "${AlertType.WEANING_DUE.name}:$animalId"
+        presenter.cancel(key)
+        store.replace(store.shown() - key)
     }
 
     /** Quita todos los avisos (al cerrar sesión). */

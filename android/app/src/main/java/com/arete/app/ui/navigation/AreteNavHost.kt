@@ -4,11 +4,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.arete.app.alerts.WeaningNotificationTarget
 import com.arete.app.ui.screens.animal.AnimalEditorScreen
 import com.arete.app.ui.screens.animal.AnimalDischargeScreen
 import com.arete.app.ui.screens.animal.AnimalWeighingScreen
@@ -32,7 +41,8 @@ import com.arete.app.ui.screens.genealogy.GenealogyScreen
 import com.arete.app.ui.screens.sabana.SabanaDestination
 
 @Composable
-fun AreteNavHost(isLoggedIn: Boolean?) {
+fun AreteNavHost(isLoggedIn: Boolean?, weaningTarget: WeaningNotificationTarget? = null,
+    activeRanchId: String? = null, onWeaningTargetConsumed: () -> Unit = {}) {
     if (isLoggedIn == null) {
         Box(
             modifier = Modifier
@@ -44,6 +54,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
 
     val navController = rememberNavController()
     val startDestination = remember { if (isLoggedIn) AppRoutes.INVENTORY else AppRoutes.LOGIN }
+    var wrongRanchNotice by rememberSaveable { mutableStateOf(false) }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(AppRoutes.LOGIN) { LoginScreen() }
@@ -172,7 +183,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
 
     // Guardia de sesión: solo actúa si la pantalla actual no corresponde a la sesión.
     // Con sesión, cualquier pantalla menos el login es válida (inicio, ficha, …).
-    LaunchedEffect(isLoggedIn) {
+    LaunchedEffect(isLoggedIn, weaningTarget, activeRanchId) {
         val currentRoute = navController.currentDestination?.route
         val needsRedirect = if (isLoggedIn) {
             currentRoute == AppRoutes.LOGIN
@@ -186,5 +197,21 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 launchSingleTop = true
             }
         }
+        // CA-11.4: después del login y de cargar el rancho, abre el destete de la cría del aviso.
+        // La ficha y el repositorio revalidan animal, sesión y permiso de captura.
+        if (isLoggedIn && activeRanchId != null && weaningTarget != null) {
+            if (weaningTarget.belongsTo(activeRanchId)) {
+                navController.navigate(AppRoutes.INVENTORY) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                }
+                navController.navigate(AppRoutes.animalDetail(weaningTarget.animalId))
+                navController.navigate(AppRoutes.animalWeaning(weaningTarget.animalId))
+            } else wrongRanchNotice = true
+            onWeaningTargetConsumed()
+        }
     }
+    if (wrongRanchNotice) AlertDialog(onDismissRequest = { wrongRanchNotice = false },
+        title = { Text("Aviso de otro rancho") },
+        text = { Text("Este aviso no corresponde al rancho activo. Elige el rancho del aviso y abre la ficha de la cría.") },
+        confirmButton = { TextButton(onClick = { wrongRanchNotice = false }, Modifier.heightIn(min = 56.dp)) { Text("Entendido") } })
 }

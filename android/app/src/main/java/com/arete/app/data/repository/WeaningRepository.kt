@@ -41,7 +41,9 @@ class RemoteWeaningRepository(
     private val session: suspend () -> AuthSession?,
     private val today: () -> LocalDate = { LocalDate.now(ZoneId.of("America/Mexico_City")) },
     // HU-14: confirma que el rancho activo sigue siendo el de la pantalla justo antes de enviar.
-    private val beforeWrite: suspend () -> Unit = {}
+    private val beforeWrite: suspend () -> Unit = {},
+    private val hasPending: suspend (String, String) -> Boolean = { _, _ -> false },
+    private val onSaved: suspend (String) -> Unit = {}
 ) : WeaningRepository {
     private suspend fun sessionId(): String = session()?.takeUnless { it.isDemo }?.sessionId
         ?: throw WeaningException("El destete no está disponible en modo de prueba.", true)
@@ -58,32 +60,55 @@ class RemoteWeaningRepository(
             throw WeaningException("Este animal ya no está activo. Actualiza la ficha.", true)
         if (animal.form.category != AnimalCategory.SUCKLING)
             throw WeaningException("Esta cría ya no está en lactancia. Actualiza la ficha.", true)
+        if (hasPending(animal.ranchId, animal.id))
+            throw WeaningException("El destete de esta cría ya está guardado en el celular y pendiente de enviarse.", true)
+        checkContext(identity)
         return WeaningContext(animal, found.ranchName, identity)
     }
 
+    private suspend fun checkContext(expectedSessionId: String) {
+        if (sessionId() != expectedSessionId) throw WeaningException("Tu sesión cambió. Vuelve a abrir la ficha.", true)
+        try { beforeWrite() } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { throw WeaningException("El rancho cambió. Vuelve a abrir la ficha.", true) }
+    }
+
+    private suspend fun dismissNotice(animalId: String) {
+        try { onSaved(animalId) } catch (e: CancellationException) { throw e }
+        catch (_: Exception) {
+            // El destete ya está confirmado o encolado. Un fallo del aviso no debe invitar a
+            // repetir la escritura; el siguiente recorrido de HU-39 volverá a validar la cría.
+        }
+    }
+
     override suspend fun save(context: WeaningContext, id: String, form: WeaningForm): WeaningResult {
-        if (sessionId() != context.sessionId) throw WeaningException("Tu sesión cambió. Vuelve a abrir la ficha.", true)
+        checkContext(context.sessionId)
         val animal = context.animal
+        if (!canWean(animal)) throw WeaningException("Esta cría ya no está en lactancia. Actualiza la ficha.", true)
+        if (hasPending(animal.ranchId, animal.id))
+            throw WeaningException("El destete de esta cría ya está guardado en el celular y pendiente de enviarse.", true)
         if (validateWeaning(form, animal, today()).isNotEmpty())
             throw WeaningException("Revisa el peso, la fecha y el destino.")
         val body = weaningBody(id, animal.id, form)
-        try { beforeWrite() } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { throw WeaningException("El rancho cambió. Vuelve a abrir la ficha.", true) }
+        checkContext(context.sessionId)
         val response = try { api.create(animal.ranchId, body) }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             if (!OfflineAnimalEditorRepository.isNetworkFailure(e)) throw WeaningException(UNCONFIRMED, true)
+            // La red puede fallar después de salir de la sesión: no se encola para otro usuario.
+            checkContext(context.sessionId)
             queue.enqueue(animal.ranchId, ENTITY, id, "crear", body)
+            dismissNotice(animal.id)
             return WeaningResult.SAVED_OFFLINE
         }
+        checkContext(context.sessionId)
         when (response.code()) {
             401 -> throw WeaningException("Tu sesión terminó. Vuelve a entrar.", true)
             403 -> throw WeaningException("Ya no tienes permiso para registrar destetes.", true)
             404 -> throw WeaningException("El animal ya no está disponible. Actualiza la ficha.", true)
             409 -> {
                 val text = response.errorBody()?.string().orEmpty()
-                // El mismo id ya existe: un intento anterior sí llegó y el destete ya está guardado.
-                if ("Ya existe un destete con ese id" in text) return WeaningResult.SENT
+                // Un 409 no acredita el cuerpo ni la cría del intento anterior.
+                if ("Ya existe un destete con ese id" in text) throw WeaningException(UNCONFIRMED, true)
                 if ("ya fue destetada" in text) throw WeaningException("Esta cría ya fue destetada. Actualiza la ficha.", true)
                 throw WeaningException("Esta cría ya no está en lactancia. Actualiza la ficha.", true)
             }
@@ -93,6 +118,7 @@ class RemoteWeaningRepository(
         if (!response.isSuccessful) throw WeaningException(UNCONFIRMED, true)
         if (response.code() != 201 || result == null || result.id != id || result.lambId != animal.id)
             throw WeaningException("La respuesta no confirma este destete. Actualiza la ficha.", true)
+        dismissNotice(animal.id)
         return if (result.motherInMaintenance) WeaningResult.SENT_MOTHER_MAINTENANCE else WeaningResult.SENT
     }
 

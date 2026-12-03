@@ -16,6 +16,11 @@ data class AlertScope(val userId: String, val ranchId: String)
 interface AlertInputCache {
     fun save(userId: String, input: AlertInput)
     fun load(userId: String, ranchId: String): AlertInput?
+    /** HU-35: un destete atendido no debe reaparecer al leer la copia sin conexión. */
+    fun removeWeaning(userId: String, ranchId: String, animalId: String) {
+        val input = load(userId, ranchId) ?: return
+        save(userId, input.copy(lambs = input.lambs.filterNot { it.lambId == animalId }))
+    }
 }
 
 /**

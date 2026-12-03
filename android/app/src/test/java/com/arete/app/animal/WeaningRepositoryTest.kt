@@ -28,6 +28,10 @@ class WeaningRepositoryTest {
     private val sessions = userSessions()
     private var detail = AnimalDetail(lamb, "Rancho", "", "", false, false, canCapture = true)
     private var session: suspend () -> AuthSession? = { sessions.getSession() }
+    private var beforeWrite: suspend () -> Unit = {}
+    private var pending = false
+    private val dismissed = mutableListOf<String>()
+    private var dismissalFails = false
 
     @After fun tearDown() = runCatching { server.shutdown() }.let { }
 
@@ -35,7 +39,8 @@ class WeaningRepositoryTest {
         AnimalDetailRepository { detail },
         Retrofit.Builder().baseUrl(server.url("/")).addConverterFactory(GsonConverterFactory.create()).build()
             .create(WeaningApiService::class.java),
-        OfflineQueue(dao, sessions, {}), { session() }, { today })
+        OfflineQueue(dao, sessions, {}), { session() }, { today }, { beforeWrite() },
+        { _, _ -> pending }, { if (dismissalFails) error("Sin servicio de avisos"); dismissed += it })
 
     private fun form() = WeaningForm(WeaningDestination.REPLACEMENT, "18,5", "02/12/2026")
     private fun created(maintenance: Boolean = false, responseId: String = id) = MockResponse().setResponseCode(201).setBody(
@@ -72,6 +77,16 @@ class WeaningRepositoryTest {
         server.enqueue(created(maintenance = true))
         val repo = repository()
         assertEquals(WeaningResult.SENT_MOTHER_MAINTENANCE, repo.save(repo.load("animal"), id, form()))
+        assertEquals(listOf("animal"), dismissed)
+    }
+
+    @Test fun notificationFailureNeverTurnsAConfirmedSaveIntoARetry() = runBlocking {
+        dismissalFails = true
+        server.enqueue(created())
+        val repo = repository()
+        assertEquals(WeaningResult.SENT, repo.save(repo.load("animal"), id, form()))
+        assertEquals(1, server.requestCount)
+        assertTrue(dao.rows.value.isEmpty())
     }
 
     @Test fun withoutSignalQueuesSameIdAndBody() = runBlocking {
@@ -87,10 +102,12 @@ class WeaningRepositoryTest {
         assertEquals(weaningBody(id, "animal", form()), json(queued.payload))
     }
 
-    @Test fun anExistingIdMeansAnEarlierAttemptArrived() = runBlocking {
+    @Test fun anExistingIdDoesNotProveWhichAnimalAndBodyWereSaved() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(409).setBody("""{"detail":"Ya existe un destete con ese id"}"""))
         val repo = repository()
-        assertEquals(WeaningResult.SENT, repo.save(repo.load("animal"), id, form()))
+        val context = repo.load("animal")
+        assertTrue(assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form()) } }.reloadRequired)
+        assertTrue(dismissed.isEmpty())
     }
 
     @Test fun conflictsAndRejectionsExplainThemselves() = runBlocking {
@@ -107,5 +124,52 @@ class WeaningRepositoryTest {
         val context = repo.load("animal")
         assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form().copy(weightKg = "0")) } }
         assertEquals(0, server.requestCount)
+    }
+
+    @Test fun aPendingWeaningCannotBeCapturedTwice() = runBlocking {
+        val repo = repository()
+        val context = repo.load("animal")
+        pending = true
+        assertThrows(WeaningException::class.java) { runBlocking { repo.load("animal") } }
+        assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form()) } }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test fun aRanchOrSessionChangePreventsWritingAndQueuing() = runBlocking {
+        val repo = repository()
+        val context = repo.load("animal")
+        beforeWrite = { throw RanchChangedException() }
+        assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form()) } }
+        beforeWrite = {}
+        session = { sessions.getSession()?.copy(sessionId = "otra-sesion") }
+        assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form()) } }
+        assertEquals(0, server.requestCount)
+        assertTrue(dao.rows.value.isEmpty())
+    }
+
+    @Test fun aSessionChangedDuringTheRequestDoesNotAcceptItsResult() = runBlocking {
+        val repo = repository()
+        val context = repo.load("animal")
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                session = { sessions.getSession()?.copy(sessionId = "nueva-sesion") }
+                return created()
+            }
+        }
+        assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form()) } }
+        assertTrue(dismissed.isEmpty())
+    }
+
+    @Test fun rejectionsAndUnconfirmedResponsesNeverBecomeOfflineSuccess() = runBlocking {
+        val repo = repository()
+        val context = repo.load("animal")
+        listOf(401, 403, 404, 500).forEach { code ->
+            server.enqueue(MockResponse().setResponseCode(code).setBody("{}"))
+            assertTrue(assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form()) } }.reloadRequired)
+        }
+        server.enqueue(created(responseId = "otro-id"))
+        assertThrows(WeaningException::class.java) { runBlocking { repo.save(context, id, form()) } }
+        assertTrue(dao.rows.value.isEmpty())
+        assertTrue(dismissed.isEmpty())
     }
 }

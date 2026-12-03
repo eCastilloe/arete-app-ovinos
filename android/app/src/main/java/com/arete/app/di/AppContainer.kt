@@ -220,7 +220,19 @@ class AppContainer(private val context: Context) {
     val weaningRepository get(): WeaningRepository {
         val scope = activeRanch.scope()
         return RemoteWeaningRepository(detailRepository(scope), weaningApiService, offlineQueue,
-            tokenStorage::getSession, beforeWrite = { scope.check() })
+            tokenStorage::getSession, beforeWrite = { scope.check() },
+            hasPending = { ranchId, animalId ->
+                val userId = tokenStorage.getSession()?.userId
+                userId != null && database.pendingOperationDao().pendingFor(userId, ranchId, RemoteWeaningRepository.ENTITY)
+                    .any { operation -> runCatching {
+                        com.google.gson.JsonParser.parseString(operation.payload).asJsonObject.get("cria_id")?.asString == animalId
+                    }.getOrDefault(false) }
+            }, onSaved = { animalId -> alertRunner.cancelForWeaning(animalId) {
+                val ranch = scope.check()
+                val session = requireNotNull(tokenStorage.getSession())
+                check(session.sessionId == ranch.sessionId)
+                alertInputCache.removeWeaning(requireNotNull(session.userId), ranch.ranch.ranchId, animalId)
+            } })
     }
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
@@ -300,6 +312,7 @@ class AppContainer(private val context: Context) {
 
     // HU-39: avisos locales de parto y destete.
     val alertPresenter = NotificationAlertPresenter(context)
+    private val alertInputCache = PreferencesAlertInputCache(context)
     val alertRunner = AlertRunner(
         ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage, RemoteAlertDataSource(
             scope = {
@@ -308,7 +321,7 @@ class AppContainer(private val context: Context) {
                 if (ranch != null && userId != null) AlertScope(userId, ranch.ranch.ranchId) else null
             },
             api = createService(authenticatedClient, AlertApiService::class.java),
-            cache = PreferencesAlertInputCache(context)))),
+            cache = alertInputCache))),
         PreferencesShownAlertStore(context),
         alertPresenter
     )
