@@ -3,15 +3,17 @@
 Router y plantillas reales; la API se sustituye para no depender de la BD.
 """
 import re
+from datetime import timedelta
 from uuid import UUID
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.routers import panel
-from app.seguridad import crear_access_token
+from app.seguridad import _crear_token, crear_access_token
 
 UID = "11111111-1111-1111-1111-111111111111"
 R1 = "aaaaaaaa-0000-0000-0000-000000000001"
@@ -128,3 +130,108 @@ def test_errores_en_json_para_el_script_del_formulario(client):
     r = client.post("/panel/sabana", data=form, headers={"Accept": "application/json"})
     assert r.status_code == 403
     assert r.json() == {"message": "No tienes permiso para exportar la Sábana de este rancho."}
+    assert r.headers["cache-control"] == "no-store"
+
+
+def assert_cookies_eliminadas(response):
+    cookies = response.headers.get_list("set-cookie")
+    for name in (panel.TOKEN, panel.ACTIVO, panel.CSRF):
+        assert any(value.startswith(f'{name}="";') and "Max-Age=0" in value and "Path=/panel" in value
+                   for value in cookies)
+
+
+@pytest.mark.parametrize("accept", ["text/html", "application/json"])
+@pytest.mark.parametrize("token", [None, "token-invalido", "vencido"])
+def test_post_sin_sesion_limpia_cookies_y_no_devuelve_excel(client, accept, token):
+    form = campos(client.get("/panel/sabana").text)
+    if token is None:
+        client.cookies.delete(panel.TOKEN, domain="testserver.local", path="/panel")
+    else:
+        if token == "vencido":
+            token = _crear_token(UID, "access", timedelta(seconds=-1))
+        client.cookies.set(panel.TOKEN, token, domain="testserver.local", path="/panel")
+    r = client.post("/panel/sabana", data=form, headers={"Accept": accept}, follow_redirects=False)
+    if accept == "application/json":
+        assert r.status_code == 401
+        assert r.json() == {"message": "Tu sesión venció. Vuelve a iniciar sesión."}
+        assert "location" not in r.headers
+    else:
+        assert r.status_code == 303 and r.headers["location"] == "/panel/login"
+    assert r.headers["cache-control"] == "no-store"
+    assert_cookies_eliminadas(r)
+    assert not client.calls
+
+
+@pytest.mark.parametrize("accept", ["text/html", "application/json"])
+def test_401_api_limpia_la_sesion_y_dirige_a_login(client, accept):
+    form = campos(client.get("/panel/sabana").text)
+    client.respuesta["status"] = 401
+    r = client.post("/panel/sabana", data=form, headers={"Accept": accept}, follow_redirects=False)
+    assert r.status_code == (401 if accept == "application/json" else 303)
+    if accept == "application/json":
+        assert r.json() == {"message": "Tu sesión venció. Vuelve a iniciar sesión."}
+    else:
+        assert r.headers["location"] == "/panel/login"
+    assert r.headers["cache-control"] == "no-store"
+    assert_cookies_eliminadas(r)
+
+
+@pytest.mark.parametrize("accept", ["text/html", "application/json"])
+def test_csrf_invalido_conserva_valores_y_muestra_error_util(client, accept):
+    form = campos(client.get("/panel/sabana").text)
+    r = client.post("/panel/sabana", data={**form, "csrf": "anterior", "born_from": "2026-06-01",
+                                           "born_to": "2026-06-30", "include_inactive": "on"},
+                    headers={"Accept": accept})
+    assert r.status_code == 403
+    if accept == "application/json":
+        assert r.json() == {"message": "Solicitud inválida. Recarga la página."}
+    else:
+        assert "Solicitud inválida. Recarga la página." in r.text
+        assert 'value="2026-06-01"' in r.text and 'value="2026-06-30"' in r.text
+        assert 'name="include_inactive" checked' in r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert not client.calls
+    assert client.cookies.get(panel.TOKEN)
+
+
+def test_contexto_descarga_devuelve_solo_hash_sin_token_y_no_exporta(client):
+    form = campos(client.get("/panel/sabana").text)
+    r = client.get("/panel/sabana/contexto", headers={"Accept": "application/json"})
+    assert r.status_code == 200
+    assert r.json() == {"context_key": form["context_key"]}
+    assert re.fullmatch("[a-f0-9]{64}", r.json()["context_key"])
+    assert client.cookies.get(panel.TOKEN) not in r.text
+    assert r.headers["cache-control"] == "no-store"
+    assert not client.calls
+
+
+def test_contexto_descarga_detecta_cookie_nueva_de_otro_rancho(client):
+    original = campos(client.get("/panel/sabana").text)["context_key"]
+    client.cookies.set(panel.ACTIVO, R1, domain="testserver.local", path="/panel")
+    r = client.get("/panel/sabana/contexto", headers={"Accept": "application/json"})
+    assert r.status_code == 200 and r.json()["context_key"] != original
+    assert not client.calls
+
+
+def test_contexto_descarga_sin_sesion_devuelve_401_y_limpia_cookies():
+    with TestClient(app) as c:
+        r = c.get("/panel/sabana/contexto", headers={"Accept": "application/json"}, follow_redirects=False)
+    assert r.status_code == 401
+    assert r.json() == {"message": "Tu sesión venció. Vuelve a iniciar sesión."}
+    assert_cookies_eliminadas(r)
+
+
+def test_sesion_revocada_durante_generacion_no_entrega_archivo(client, monkeypatch):
+    form = campos(client.get("/panel/sabana").text)
+
+    async def api_revoca(*args, **kwargs):
+        def sin_sesion(uid):
+            raise HTTPException(401, "Sesión revocada")
+        monkeypatch.setattr(panel, "contexto_asociacion", sin_sesion)
+        return httpx.Response(200, content=client.respuesta["body"], headers={
+            "content-type": XLSX, "content-disposition": "attachment; filename*=UTF-8''Sabana.xlsx"})
+
+    monkeypatch.setattr(panel, "api", api_revoca)
+    r = client.post("/panel/sabana", data=form, headers={"Accept": "application/json"})
+    assert r.status_code == 401 and "content-disposition" not in r.headers
+    assert_cookies_eliminadas(r)

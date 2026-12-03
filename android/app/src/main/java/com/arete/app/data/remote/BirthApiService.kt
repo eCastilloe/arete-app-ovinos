@@ -21,6 +21,10 @@ interface BirthApiService {
 
     @POST("fotos/{id}/confirmar")
     suspend fun confirmUpload(@Path("id") photoId: String): Response<PhotoStateDto>
+
+    /** HU-27: URL de lectura de 5 minutos; 409 FOTO_PENDIENTE si todavía no se sube. */
+    @GET("fotos/{id}/url")
+    suspend fun photoUrl(@Path("id") photoId: String): Response<PhotoUrlDto>
 }
 
 /** PartoSalida de la API. */
@@ -36,13 +40,20 @@ data class BirthDto(
     @SerializedName("bloqueado") val locked: Boolean,
     @SerializedName("evento_reproductivo_id") val breedingEventId: String?,
     @SerializedName("crias") val lambs: List<BirthLambDto>?,
-    @SerializedName("fotos") val photos: List<BirthPhotoDto>?
+    @SerializedName("fotos") val photos: List<BirthPhotoDto>?,
+    /** registrado, corregido o anulado (HU-28). */
+    @SerializedName("estado") val status: String? = null,
+    @SerializedName("alta_extemporanea") val lateRegistration: Boolean = false,
+    @SerializedName("resumen") val summary: String? = null
 )
 
 data class BirthLambDto(
     @SerializedName("orden") val order: Int,
     @SerializedName("nacio_vivo") val alive: Boolean,
-    @SerializedName("folio") val folio: String?
+    @SerializedName("folio") val folio: String?,
+    @SerializedName("sexo") val sex: String? = null,
+    @SerializedName("peso_nacimiento_kg") val weightKg: Double? = null,
+    @SerializedName("cria_id") val lambId: String? = null
 )
 
 data class BirthPhotoDto(
@@ -63,6 +74,11 @@ data class PhotoSignDto(
     @SerializedName("foto_id") val photoId: String,
     @SerializedName("url_subida") val uploadUrl: String,
     @SerializedName("encabezados") val headers: Map<String, String>?
+)
+
+data class PhotoUrlDto(
+    @SerializedName("foto_id") val photoId: String,
+    @SerializedName("url") val url: String
 )
 
 data class PhotoStateDto(

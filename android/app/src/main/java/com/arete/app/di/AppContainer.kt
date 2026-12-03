@@ -78,6 +78,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.arete.app.data.repository.RemoteBirthSource
+import com.arete.app.data.repository.BirthDetailRepository
+import com.arete.app.data.repository.RemoteBirthDetailRepository
 import com.arete.app.data.repository.toBirthContext
 import com.arete.app.data.model.RanchAction
 import com.arete.app.data.repository.SyncProcessor
@@ -221,14 +223,18 @@ class AppContainer(private val context: Context) {
     // HU-25/HU-26: asistente de parto. Lee la madre y el rancho activo con permiso de lectura y decide la
     // captura con puede_capturar (HU-12); guarda en la API y, sin señal, el parto va a la cola (HU-42).
     private val birthApiService = createService(authenticatedClient, BirthApiService::class.java)
-    // La URL firmada ya autoriza la subida al bucket: el PUT va sin la sesión de la API (HU-05).
-    val birthPhotoUploader = BirthPhotoUploader(birthApiService, PreferencesPendingBirthPhotoStore(context),
+    // La URL firmada ya autoriza la subida y la lectura en el bucket (HU-05): esas peticiones van sin la
+    // sesión de la API y sin log, para que el token temporal de la URL no quede en logcat.
+    private val storageClient = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).build()
+    private val pendingBirthPhotos = PreferencesPendingBirthPhotoStore(context)
+    val birthPhotoUploader = BirthPhotoUploader(birthApiService, pendingBirthPhotos,
         put = { url, headers, bytes ->
             withContext(Dispatchers.IO) {
                 val type = (headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value ?: BirthPhotoUploader.MIME).toMediaType()
                 val request = Request.Builder().url(url).put(bytes.toRequestBody(type))
                     .apply { headers.forEach { (name, value) -> header(name, value) } }.build()
-                publicClient.newCall(request).execute().use { it.code }
+                storageClient.newCall(request).execute().use { it.code }
             }
         })
     val birthRepository: BirthRepository get() {
@@ -248,6 +254,23 @@ class AppContainer(private val context: Context) {
                 beforeWrite = { scope.check() }),
             // El modo demo (sin servidor) conserva el guardado simulado de HU-25.
             SimulatedBirthRepository({ id -> animalEditorRepository.loadEditor(id).toBirthContext(id) }))
+    }
+
+    // HU-27: detalle del parto bloqueado. La foto se baja con la URL firmada (sin la sesión de la API);
+    // si todavía no se sube, se muestra la copia que quedó en el celular.
+    val birthDetailRepository: BirthDetailRepository get() {
+        val scope = activeRanch.scope()
+        return RemoteBirthDetailRepository(birthApiService,
+            activeRanchId = { scope.check().ranch.ranchId },
+            download = { url ->
+                withContext(Dispatchers.IO) {
+                    storageClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+                        if (!response.isSuccessful) throw java.io.IOException("Foto no disponible (${response.code})")
+                        response.body?.bytes() ?: throw java.io.IOException("Foto vacía")
+                    }
+                }
+            },
+            localPhoto = { photoId -> pendingBirthPhotos.all().firstOrNull { it.photoId == photoId }?.path?.takeIf { java.io.File(it).isFile } })
     }
 
     /** HU-26: sube las fotos de parto que quedaron pendientes (después de enviar la cola). */
