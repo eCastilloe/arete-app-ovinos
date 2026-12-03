@@ -117,7 +117,7 @@ internal fun AnimalEditorContent(
                     !context.canEdit -> Text(state.error ?: "No tienes permiso para agregar o editar animales.",
                         style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("animal-permission-denied"))
                     else -> {
-                        Text("Paso ${state.step + 1} de 3 · ${listOf("Identificación", "Origen y padres", "Foto y datos adicionales")[state.step]}",
+                        Text("Paso ${state.step + 1} de 3 · ${listOf("Identificación", "Origen, madre y semental", "Foto y datos adicionales")[state.step]}",
                             style = MaterialTheme.typography.titleLarge)
                         Text("* Campo obligatorio", style = MaterialTheme.typography.bodyMedium)
                         if (locked) Text("Ficha vinculada a un parto: sexo, nacimiento, madre y tipo de parto están bloqueados.", style = MaterialTheme.typography.bodyMedium)
@@ -159,7 +159,7 @@ internal fun AnimalEditorContent(
                                     Text("Fecha aproximada", style = MaterialTheme.typography.bodyLarge)
                                 }
                                 ParentField("Madre", AnimalSex.FEMALE, AnimalField.MOTHER, form.mother, state, editable && !locked, finishTyping) { choice -> onChange(AnimalField.MOTHER) { it.copy(mother = choice) } }
-                                ParentField("Padre", AnimalSex.MALE, AnimalField.FATHER, form.father, state, editable, finishTyping) { choice -> onChange(AnimalField.FATHER) { it.copy(father = choice) } }
+                                ParentField("Semental", AnimalSex.MALE, AnimalField.FATHER, form.father, state, editable, finishTyping) { choice -> onChange(AnimalField.FATHER) { it.copy(father = choice) } }
                                 ChoiceField("Tipo de parto", AnimalField.BIRTH_TYPE, form.birthType, listOf("", "Simple", "Gemelar", "Triple", "Cuádruple", "Quíntuple"), state, editable && !locked, finishTyping) { value -> onChange(AnimalField.BIRTH_TYPE) { it.copy(birthType = value) } }
                                 ChoiceField("Concepción", AnimalField.CONCEPTION, form.conception, listOf("", "Monta natural (MN)", "Inseminación artificial (IA)", "Transferencia embrionaria (TE)"), state, editable, finishTyping) { value -> onChange(AnimalField.CONCEPTION) { it.copy(conception = value) } }
                             }
