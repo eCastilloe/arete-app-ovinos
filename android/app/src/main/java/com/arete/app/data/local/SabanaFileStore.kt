@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.arete.app.data.model.SabanaContext
+import com.arete.app.data.model.SabanaDocument
 import com.arete.app.data.model.SabanaReady
 import com.arete.app.data.repository.SabanaAccessException
 import java.io.File
@@ -17,10 +18,7 @@ class SabanaFileStore(private val context: Context, private val currentContext: 
         val current = currentContext()
         if (current == null || !current.canExport || current.sessionKey != ready.context.sessionKey ||
             current.ranchId != ready.context.ranchId || current.isDemo != ready.document.isDemo) throw SabanaAccessException()
-        require(ready.document.bytes.size in 4..20_000_000) { "El archivo está vacío o es demasiado grande." }
-        require(ready.document.bytes[0] == 0x50.toByte() && ready.document.bytes[1] == 0x4b.toByte()) { "El archivo no tiene formato Excel." }
-        require(ready.document.fileName.matches(Regex("[A-Za-z0-9_ .-]+\\.xlsx")) &&
-            !ready.document.fileName.contains("..")) { "El nombre del archivo no es válido." }
+        ready.document.validate()
     }
 
     suspend fun save(ready: SabanaReady, destination: Uri) {
@@ -34,18 +32,45 @@ class SabanaFileStore(private val context: Context, private val currentContext: 
     suspend fun shareIntent(ready: SabanaReady): Intent {
         ensureCurrent(ready)
         val directory = File(context.cacheDir, "sabana-exports").apply { mkdirs() }
-        // Quitar copias antiguas únicamente dentro del directorio de exportaciones de esta app.
-        directory.listFiles()?.filter { it.isFile && it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.delete() }
-        val file = File(directory, "${UUID.randomUUID()}_${ready.document.fileName}")
-        file.writeBytes(ready.document.bytes)
-        try { ensureCurrent(ready) } catch (e: Exception) { file.delete(); throw e }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.sabanaexports", file)
-        return Intent(Intent.ACTION_SEND).apply {
-            type = MIME
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newRawUri(ready.document.fileName, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        removeExpiredCopies(directory)
+        // Una carpeta por entrega evita colisiones sin cambiar el nombre que recibe WhatsApp/correo.
+        val exportDirectory = File(directory, UUID.randomUUID().toString()).apply {
+            check(mkdir()) { "No se pudo preparar el archivo para compartir." }
+        }
+        val file = File(exportDirectory, ready.document.fileName)
+        return try {
+            file.writeBytes(ready.document.bytes)
+            ensureCurrent(ready)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.sabanaexports", file)
+            Intent(Intent.ACTION_SEND).apply {
+                type = MIME
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(ready.document.fileName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } catch (e: Exception) {
+            file.delete()
+            exportDirectory.delete()
+            throw e
         }
     }
-    companion object { const val MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+
+    private fun removeExpiredCopies(directory: File) {
+        val cutoff = System.currentTimeMillis() - 86_400_000
+        directory.listFiles()?.forEach { entry ->
+            if (entry.isFile && entry.extension == "xlsx" && entry.lastModified() < cutoff) {
+                entry.delete() // Compatibilidad con las copias UUID_nombre de la versión anterior.
+            } else if (entry.isDirectory && entry.lastModified() < cutoff &&
+                runCatching { UUID.fromString(entry.name).toString() == entry.name }.getOrDefault(false)) {
+                val copies = entry.listFiles() ?: return@forEach
+                // Solo archivos directos de nuestras carpetas; nunca recorrer rutas externas o subcarpetas.
+                if (copies.all { it.isFile && it.lastModified() < cutoff }) {
+                    copies.forEach { it.delete() }
+                    entry.delete()
+                }
+            }
+        }
+    }
+
+    companion object { const val MIME = SabanaDocument.MIME }
 }

@@ -23,6 +23,11 @@ object AppRoutes {
     const val BIRTH_WIZARD = "animal/{$ARG_ANIMAL_ID}/parto"
     fun birthWizard(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/parto"
 
+    // Detalle de parto bloqueado (HU-27).
+    const val ARG_BIRTH_ID = "birthId"
+    const val BIRTH_DETAIL = "parto/{$ARG_BIRTH_ID}"
+    fun birthDetail(birthId: String): String = "parto/${android.net.Uri.encode(birthId)}"
+
     const val ANIMAL_EDITOR = "animal-editor?animalId={animalId}"
     fun animalEditor(animalId: String = ""): String = "animal-editor?animalId=${android.net.Uri.encode(animalId)}"
 

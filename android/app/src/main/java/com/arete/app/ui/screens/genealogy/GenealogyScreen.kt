@@ -49,10 +49,11 @@ import java.util.Locale
 fun GenealogyScreen(
     onBack: () -> Unit,
     onAnimalClick: (String) -> Unit,
+    onBirthClick: ((String) -> Unit)? = null,
     viewModel: GenealogyViewModel = viewModel(factory = GenealogyViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsState()
-    GenealogyContent(state, onBack, onAnimalClick, viewModel::retry)
+    GenealogyContent(state, onBack, onAnimalClick, viewModel::retry, onBirthClick)
 }
 
 @Composable
@@ -60,7 +61,8 @@ internal fun GenealogyContent(
     state: GenealogyUiState,
     onBack: () -> Unit,
     onAnimalClick: (String) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onBirthClick: ((String) -> Unit)? = null
 ) {
     Scaffold(bottomBar = {
         AreteSecondaryButton("Volver a la ficha", onBack,
@@ -116,9 +118,14 @@ internal fun GenealogyContent(
                     }
                     snapshot.births.forEach { birth ->
                         item(key = "birth-${birth.id}") {
-                            Text("Parto del ${birth.date.format(FamilyDateFormat)}",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.semantics { heading() }.testTag("genealogy-birth-${birth.id}"))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Parto del ${birth.date.format(FamilyDateFormat)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.semantics { heading() }.testTag("genealogy-birth-${birth.id}"))
+                                // HU-27: el detalle bloqueado del parto (no existe en modo demo).
+                                if (onBirthClick != null && !snapshot.isDemo)
+                                    AreteSecondaryButton("Ver parto", { onBirthClick(birth.id) }, Modifier.testTag("genealogy-birth-open-${birth.id}"))
+                            }
                         }
                         items(birth.children, key = { "birth-${birth.id}-child-${it.key}" }) { child ->
                             ChildRow(child, onAnimalClick)
