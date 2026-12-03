@@ -77,6 +77,24 @@ class RemoteAlertDataSourceTest {
 
     private fun at(day: Int, month: Int = 11) = ZonedDateTime.of(2026, month, day, 8, 0, 0, 0, zone).toInstant()
 
+    @Test fun emptyDiagnosisCannotReappearFromOfflineSnapshot() = runBlocking {
+        val input = source().load()!!
+        cache.save("other-user", input)
+        cache.save("user-1", input.copy(ranchId = "r2"))
+        val presenter = Presenter()
+        val runner = AlertRunner(source(), Shown(), presenter)
+        runner.run(at(1, 12))
+        assertTrue(presenter.shown.any { it.sourceId == "ev-1" })
+        runner.cancelForBirth("ev-1") { cache.removeBirth("user-1", "r1", "ev-1") }
+        available = false
+        runner.run(at(2, 12))
+        assertTrue(presenter.shown.none { it.sourceId == "ev-1" })
+        assertTrue(cache.load("user-1", "r1")!!.births.isEmpty())
+        assertEquals(1, cache.load("user-1", "r1")!!.lambs.size)
+        assertEquals(1, cache.load("other-user", "r1")!!.births.size)
+        assertEquals(1, cache.load("user-1", "r2")!!.births.size)
+    }
+
     @Test fun readsBirthWindowsSucklingLambsAndRanchSettings() = runBlocking {
         val input = source().load()!!
         assertEquals("r1", input.ranchId)

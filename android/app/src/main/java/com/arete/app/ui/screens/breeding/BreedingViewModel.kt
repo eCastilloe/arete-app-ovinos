@@ -41,11 +41,17 @@ class BreedingViewModel(
     fun load() {
         if (loading || state.value.saving) return
         loading = true
-        mutableState.value = state.value.copy(loading = true, error = null)
+        val previous = state.value
+        mutableState.value = previous.copy(loading = true, context = null, saved = null, error = null, errors = emptyMap())
         viewModelScope.launch {
             try {
                 val context = withContext(io) { repository.load() }
-                val form = state.value.form.let { if (it.startDate.isBlank()) it.copy(startDate = today().format(BirthDateFormat)) else it }
+                val sameRanch = previous.context?.let { it.ranchId == context.ranchId && it.sessionId == context.sessionId } ?: false
+                val previousForm = if (sameRanch) previous.form else BreedingForm()
+                val form = previousForm.copy(
+                    selected = previousForm.selected.intersect(context.females.map { it.id }.toSet()),
+                    sireId = previousForm.sireId?.takeIf { id -> context.sires.any { it.id == id } },
+                    startDate = previousForm.startDate.ifBlank { today().format(BirthDateFormat) })
                 mutableState.value = state.value.copy(loading = false, context = context, form = form, reloadRequired = false)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -58,7 +64,7 @@ class BreedingViewModel(
 
     fun change(form: BreedingForm) {
         val current = state.value
-        if (current.context == null || current.saving || current.saved != null) return
+        if (current.context == null || current.loading || current.saving || current.saved != null || current.reloadRequired) return
         mutableState.value = current.copy(form = form, errors = emptyMap(), error = null)
     }
 
@@ -70,7 +76,7 @@ class BreedingViewModel(
     fun save() {
         val current = state.value
         val context = current.context ?: return
-        if (current.saving || current.saved != null || current.reloadRequired) return
+        if (current.loading || current.saving || current.saved != null || current.reloadRequired) return
         val errors = validateBreeding(current.form, context.sires, today())
         if (errors.isNotEmpty()) {
             mutableState.value = current.copy(errors = errors, error = "Revisa los campos marcados.")

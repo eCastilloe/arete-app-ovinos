@@ -38,7 +38,7 @@ class DiagnosisViewModel(
     fun load() {
         if (loading || state.value.busyId != null) return
         loading = true
-        mutableState.value = state.value.copy(loading = true, error = null)
+        mutableState.value = state.value.copy(loading = true, context = null, events = emptyList(), notice = null, error = null)
         viewModelScope.launch {
             try {
                 val (context, events) = withContext(io) { repository.load().let { it to repository.openEvents(it) } }
@@ -55,7 +55,7 @@ class DiagnosisViewModel(
     fun diagnose(event: BreedingEvent, diagnosis: Diagnosis) {
         val current = state.value
         val context = current.context ?: return
-        if (current.busyId != null || current.reloadRequired) return
+        if (current.loading || current.busyId != null || current.reloadRequired || current.events.none { it.id == event.id }) return
         mutableState.value = current.copy(busyId = event.id, notice = null, error = null)
         viewModelScope.launch {
             try {

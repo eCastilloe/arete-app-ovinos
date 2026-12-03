@@ -1,5 +1,6 @@
 package com.arete.app.ui.screens.breeding
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,11 +27,13 @@ fun DiagnosisScreen(onBack: () -> Unit, model: DiagnosisViewModel = viewModel(fa
 internal fun DiagnosisContent(state: DiagnosisState, onDiagnose: (BreedingEvent, Diagnosis) -> Unit,
     onReload: () -> Unit, onBack: () -> Unit) {
     var confirmEmpty by remember { mutableStateOf<BreedingEvent?>(null) }
+    BackHandler(enabled = state.busyId != null) { /* Esperar la respuesta antes de salir. */ }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
             .verticalScroll(rememberScrollState()).padding(20.dp).testTag("diagnosis-list"),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Diagnóstico de preñez", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+            state.context?.let { Text(it.ranchName, style = MaterialTheme.typography.titleMedium) }
             if (state.loading) { CircularProgressIndicator(); Text("Consultando empadres…", style = MaterialTheme.typography.bodyLarge) }
             state.notice?.let { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("diagnosis-notice")) }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge,
@@ -56,15 +59,15 @@ internal fun DiagnosisContent(state: DiagnosisState, onDiagnose: (BreedingEvent,
                     }
                 }
             }
-            if (!state.loading && state.busyId == null && (state.reloadRequired || state.context == null))
+            if (!state.loading && state.busyId == null)
                 AreteSecondaryButton("Actualizar", onReload, Modifier.testTag("diagnosis-reload"))
-            AreteSecondaryButton("Volver", onBack, Modifier.testTag("diagnosis-back"))
+            AreteSecondaryButton("Volver", onBack, Modifier.testTag("diagnosis-back"), enabled = state.busyId == null)
         }
     }
     confirmEmpty?.let { event ->
         AlertDialog(onDismissRequest = { confirmEmpty = null }, containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("¿Marcar ${event.folio} como vacía?", style = MaterialTheme.typography.headlineSmall) },
-            text = { Text("Se cierra este empadre y se quitan sus avisos de parto.", style = MaterialTheme.typography.bodyLarge) },
+            text = { Text("Se cierra este empadre y se quitan sus avisos de parto. La hembra vuelve a Mantenimiento, salvo que todavía esté en lactancia.", style = MaterialTheme.typography.bodyLarge) },
             confirmButton = { Button(onClick = { confirmEmpty = null; onDiagnose(event, Diagnosis.EMPTY) },
                 modifier = Modifier.heightIn(min = 56.dp).testTag("diagnosis-empty-confirm")) { Text("Sí, vacía") } },
             dismissButton = { TextButton(onClick = { confirmEmpty = null }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Cancelar") } })

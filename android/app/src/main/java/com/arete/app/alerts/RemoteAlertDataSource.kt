@@ -16,6 +16,11 @@ data class AlertScope(val userId: String, val ranchId: String)
 interface AlertInputCache {
     fun save(userId: String, input: AlertInput)
     fun load(userId: String, ranchId: String): AlertInput?
+    /** HU-38: una preñez descartada tampoco debe volver a avisar con la copia sin señal. */
+    fun removeBirth(userId: String, ranchId: String, eventId: String) {
+        val input = load(userId, ranchId) ?: return
+        save(userId, input.copy(births = input.births.filterNot { it.eventId == eventId }))
+    }
 }
 
 /**

@@ -38,7 +38,7 @@ internal fun BreedingContent(state: BreedingState, onChange: (BreedingForm) -> U
     onSave: () -> Unit, onReload: () -> Unit, onExit: () -> Unit) {
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
-    val editable = !state.saving && state.saved == null && !state.reloadRequired
+    val editable = !state.loading && !state.saving && state.saved == null && !state.reloadRequired
     BackHandler(enabled = state.saving) { /* El servidor puede estar guardando: no se abandona a medias. */ }
     Scaffold { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
@@ -48,6 +48,8 @@ internal fun BreedingContent(state: BreedingState, onChange: (BreedingForm) -> U
             if (state.loading) { CircularProgressIndicator(); Text("Consultando el rancho…", style = MaterialTheme.typography.bodyLarge) }
             val context = state.context
             val saved = state.saved
+            context?.let { Text(it.ranchName, style = MaterialTheme.typography.titleMedium)
+                Text("Requiere conexión a internet.", style = MaterialTheme.typography.bodySmall) }
             if (context != null && saved != null) {
                 Text("Empadre guardado", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag("breeding-done"))
                 saved.forEach { event ->
@@ -65,6 +67,8 @@ internal fun BreedingContent(state: BreedingState, onChange: (BreedingForm) -> U
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
                 val shown = context.females.filter { it.form.folio.contains(query.trim(), ignoreCase = true) }
                 if (context.females.isEmpty()) Text("Este rancho no tiene hembras disponibles para empadre.", style = MaterialTheme.typography.bodyLarge)
+                else if (shown.isEmpty()) Text("No hay hembras con ese arete.", style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.testTag("breeding-no-results"))
                 shown.forEach { female ->
                     val checked = female.id in form.selected
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)

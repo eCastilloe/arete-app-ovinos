@@ -8,6 +8,7 @@ import com.arete.app.data.remote.dto.RanchAccessDto
 import com.arete.app.data.repository.*
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -28,6 +29,8 @@ class BreedingRepositoryTest {
     private var canCapture = true
     private var failNetwork = false
     private var beforeWrite: suspend () -> Unit = {}
+    private var afterEmpty: suspend (String) -> Unit = { emptied += it }
+    private var permission: suspend () -> Boolean = { canCapture }
 
     private val ranch get() = RanchAccessDto("rancho-1", "Rancho de prueba", "productor", "rancho", canCapture, true, true, false)
     private val animals = listOf(BirthFixtures.mother, BirthFixtures.male, BirthFixtures.deadEwe)
@@ -48,8 +51,8 @@ class BreedingRepositoryTest {
     }
     private var session: AuthSession? = AuthSession("a", "r", Long.MAX_VALUE, Long.MAX_VALUE, userId = "u1")
     private val repository by lazy {
-        RemoteBreedingRepository({ animals }, api, { listOf(ranch) }, { canCapture }, { session }, { BirthFixtures.today },
-            { beforeWrite() }, { emptied += it })
+        RemoteBreedingRepository({ animals }, api, { listOf(ranch) }, { permission() }, { session }, { BirthFixtures.today },
+            { beforeWrite() }, { afterEmpty(it) })
     }
 
     private fun eventJson(id: String = "e1", female: String = "m-101", folio: String = "101", status: String = "pendiente",
@@ -129,7 +132,7 @@ class BreedingRepositoryTest {
     }
 
     @Test fun openEventsOnlyListsInProgress() = runBlocking {
-        routes["GET /ranchos/rancho-1/empadres"] = { 200 to "[${eventJson("e1")},${eventJson("e2", result = "parto")},${eventJson("e3", ranch = "otro")}]" }
+        routes["GET /ranchos/rancho-1/empadres"] = { 200 to "[${eventJson("e1")},${eventJson("e2", result = "parida")}]" }
         val events = repository.openEvents(repository.load())
         assertEquals(listOf("e1"), events.map { it.id })
     }
@@ -152,5 +155,83 @@ class BreedingRepositoryTest {
         routes["PATCH /empadres/e1/diagnostico"] = { 409 to """{"codigo":"x","detalle":"Ya tuvo parto","campo":null}""" }
         assertEquals("Ya tuvo parto", failure { repository.diagnose(repository.load(), "e1", Diagnosis.EMPTY) }.explanation)
         assertTrue(emptied.isEmpty())
+    }
+
+    @Test fun responseFromAnotherRanchIsNotConfirmed() = runBlocking {
+        routes["POST /ranchos/rancho-1/empadres"] = { 201 to "[${eventJson(ranch = "otro")}]" }
+        assertTrue(failure { repository.save(repository.load(), form()) }.reloadRequired)
+        routes["GET /ranchos/rancho-1/empadres"] = { 200 to "[${eventJson(ranch = "otro")}]" }
+        assertTrue(failure { repository.openEvents(repository.load()) }.reloadRequired)
+        routes["PATCH /empadres/e1/diagnostico"] = { 200 to eventJson(ranch = "otro", status = "vacia", result = "sin_parto") }
+        assertTrue(failure { repository.diagnose(repository.load(), "e1", Diagnosis.EMPTY) }.reloadRequired)
+        assertTrue(emptied.isEmpty())
+    }
+
+    @Test fun duplicateCreateResponseIsNotConfirmed() = runBlocking {
+        routes["POST /ranchos/rancho-1/empadres"] = { 201 to "[${eventJson()},${eventJson()}]" }
+        assertTrue(failure { repository.save(repository.load(), form()) }.reloadRequired)
+    }
+
+    @Test fun malformedWindowAfterWriteRequiresCheckingBeforeRetry() = runBlocking {
+        routes["POST /ranchos/rancho-1/empadres"] = { 201 to "[${eventJson().replace("2027-04-02", "fecha desconocida")}]" }
+        val error = failure { repository.save(repository.load(), form()) }
+        assertTrue(error.reloadRequired)
+        assertTrue(error.explanation.contains("Actualiza la lista antes"))
+    }
+
+    @Test fun diagnosisMustConfirmExpectedStatusAndFemale() = runBlocking {
+        for (response in listOf(eventJson(), eventJson(female = "otra", status = "vacia", result = "sin_parto"),
+            eventJson(status = "vacia", result = "en_curso"))) {
+            routes["PATCH /empadres/e1/diagnostico"] = { 200 to response }
+            assertTrue(failure { repository.diagnose(repository.load(), "e1", Diagnosis.EMPTY) }.reloadRequired)
+        }
+        assertTrue(emptied.isEmpty())
+    }
+
+    @Test fun lateResponseAfterSessionChangeIsDiscarded() = runBlocking {
+        val context = repository.load()
+        routes["POST /ranchos/rancho-1/empadres"] = {
+            session = AuthSession("other", "refresh", Long.MAX_VALUE, Long.MAX_VALUE, userId = "u2")
+            201 to "[${eventJson()}]"
+        }
+        assertTrue(failure { repository.save(context, form()) }.reloadRequired)
+    }
+
+    @Test fun lateDiagnosisAfterRanchChangeDoesNotCancelOtherRanchAlerts() = runBlocking {
+        val context = repository.load()
+        routes["PATCH /empadres/e1/diagnostico"] = {
+            beforeWrite = { error("rancho distinto") }
+            200 to eventJson(status = "vacia", result = "sin_parto")
+        }
+        assertTrue(failure { repository.diagnose(context, "e1", Diagnosis.EMPTY) }.reloadRequired)
+        assertTrue(emptied.isEmpty())
+    }
+
+    @Test fun loadDiscardedWhenRanchChangesDuringRead() {
+        val other = RemoteBreedingRepository({ beforeWrite = { error("rancho distinto") }; animals }, api,
+            { listOf(ranch) }, { true }, { session }, beforeWrite = { beforeWrite() })
+        assertTrue(failure { other.load() }.reloadRequired)
+    }
+
+    @Test fun lostResponseRequiresCheckingBeforeRetry() = runBlocking {
+        val context = repository.load()
+        failNetwork = true
+        val error = failure { repository.save(context, form()) }
+        assertTrue(error.reloadRequired)
+        assertTrue(error.explanation.contains("Revisa Diagnóstico de preñez"))
+    }
+
+    @Test fun alertFailureDoesNotClaimItCancelledNotifications() = runBlocking {
+        routes["PATCH /empadres/e1/diagnostico"] = { 200 to eventJson(status = "vacia", result = "sin_parto") }
+        afterEmpty = { error("almacenamiento no disponible") }
+        val error = failure { repository.diagnose(repository.load(), "e1", Diagnosis.EMPTY) }
+        assertTrue(error.explanation.startsWith("El diagnóstico quedó guardado"))
+        assertTrue(error.reloadRequired)
+    }
+
+    @Test(expected = CancellationException::class) fun permissionCancellationIsPropagated(): Unit = runBlocking {
+        permission = { throw CancellationException("pantalla cerrada") }
+        repository.load()
+        Unit
     }
 }

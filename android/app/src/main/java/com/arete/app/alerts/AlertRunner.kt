@@ -56,7 +56,10 @@ class AlertRunner(
         lastShown == null || (alert.type.repeatsDaily && lastShown.isBefore(today))
 
     /** CA-21.4: al guardar el parto se quitan los avisos de esa gestación. Lo llama HU-26. */
-    suspend fun cancelForBirth(eventId: String) = mutex.withLock {
+    suspend fun cancelForBirth(eventId: String, updateSource: suspend () -> Unit = {}) = mutex.withLock {
+        // HU-38 actualiza la copia offline bajo el mismo candado que el recorrido diario.
+        // Así un recorrido iniciado antes del diagnóstico no puede reponer el evento después.
+        updateSource()
         val keys = BIRTH_ALERTS.map { "${it.name}:$eventId" }.toSet()
         keys.forEach(presenter::cancel)
         store.replace(store.shown() - keys)

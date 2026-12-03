@@ -258,7 +258,14 @@ class AppContainer(private val context: Context) {
         return RemoteBreedingRepository({ id -> readRanchRecords(animalApiService, id) }, breedingApiService, scope::ranches,
             teamAllowsCapture = { ranchId -> teamRepository.currentAccess().let { it.ranchId == ranchId && it.allows(RanchAction.CAPTURE) } },
             session = tokenStorage::getSession, beforeWrite = { scope.check() },
-            onEmpty = { id -> alertRunner.cancelForBirth(id) })
+            onEmpty = { id ->
+                alertRunner.cancelForBirth(id) {
+                    val ranch = scope.check()
+                    val session = requireNotNull(tokenStorage.getSession())
+                    check(session.sessionId == ranch.sessionId)
+                    alertInputCache.removeBirth(requireNotNull(session.userId), ranch.ranch.ranchId, id)
+                }
+            })
     }
 
     // HU-27: detalle del parto bloqueado. La foto se baja con la URL firmada (sin la sesión de la API);
@@ -295,6 +302,7 @@ class AppContainer(private val context: Context) {
 
     // HU-39: avisos locales de parto y destete.
     val alertPresenter = NotificationAlertPresenter(context)
+    private val alertInputCache = PreferencesAlertInputCache(context)
     val alertRunner = AlertRunner(
         ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage, RemoteAlertDataSource(
             scope = {
@@ -303,7 +311,7 @@ class AppContainer(private val context: Context) {
                 if (ranch != null && userId != null) AlertScope(userId, ranch.ranch.ranchId) else null
             },
             api = createService(authenticatedClient, AlertApiService::class.java),
-            cache = PreferencesAlertInputCache(context)))),
+            cache = alertInputCache))),
         PreferencesShownAlertStore(context),
         alertPresenter
     )
