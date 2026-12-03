@@ -64,6 +64,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.arete.app.data.repository.OfflineQueue
 import com.arete.app.data.repository.BirthRepository
+import com.arete.app.data.remote.BreedingApiService
+import com.arete.app.data.repository.BreedingRepository
+import com.arete.app.data.repository.RemoteBreedingRepository
+import com.arete.app.data.repository.readRanchRecords
 import com.arete.app.data.repository.BirthRepositoryFactory
 import com.arete.app.data.repository.BirthPhotoUploader
 import com.arete.app.data.repository.PreferencesPendingBirthPhotoStore
@@ -244,6 +248,17 @@ class AppContainer(private val context: Context) {
                 beforeWrite = { scope.check() }),
             // El modo demo (sin servidor) conserva el guardado simulado de HU-25.
             SimulatedBirthRepository({ id -> animalEditorRepository.loadEditor(id).toBirthContext(id) }))
+    }
+
+    // HU-38: empadre y diagnóstico de preñez. Necesita señal (el servidor calcula el parto probable) y
+    // permiso de captura; al marcar vacía se quitan los avisos de parto de ese empadre (HU-39).
+    private val breedingApiService = createService(authenticatedClient, BreedingApiService::class.java)
+    val breedingRepository: BreedingRepository get() {
+        val scope = activeRanch.scope()
+        return RemoteBreedingRepository({ id -> readRanchRecords(animalApiService, id) }, breedingApiService, scope::ranches,
+            teamAllowsCapture = { ranchId -> teamRepository.currentAccess().let { it.ranchId == ranchId && it.allows(RanchAction.CAPTURE) } },
+            session = tokenStorage::getSession, beforeWrite = { scope.check() },
+            onEmpty = { id -> alertRunner.cancelForBirth(id) })
     }
 
     // HU-27: detalle del parto bloqueado. La foto se baja con la URL firmada (sin la sesión de la API);

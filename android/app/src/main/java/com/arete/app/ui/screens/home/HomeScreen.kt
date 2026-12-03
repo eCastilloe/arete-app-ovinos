@@ -36,6 +36,8 @@ fun HomeScreen(
     onTeam: () -> Unit = {},
     onAnimalRead: (animalId: String) -> Unit,
     onExport: () -> Unit = {},
+    onBreeding: (() -> Unit)? = null,
+    onDiagnosis: (() -> Unit)? = null,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory)
 ) {
     val pendingCount by viewModel.pendingCount.collectAsState()
@@ -94,7 +96,7 @@ fun HomeScreen(
                 enabled = readerState !is ReaderState.Reading
             )
             if (access == null) AreteSecondaryButton("Consultar permisos", viewModel::refreshAccess)
-            RanchActions(access, onInventory, onTeam, onExport = onExport)
+            RanchActions(access, onInventory, onTeam, onExport = onExport, onBreeding = onBreeding, onDiagnosis = onDiagnosis)
             DemoTeamControls(viewModel.teamRepository)
             AreteSecondaryButton(text = "Cerrar sesión", onClick = viewModel::logout)
         }
