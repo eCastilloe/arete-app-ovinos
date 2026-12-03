@@ -29,7 +29,14 @@ BLOQUEADO = "El parto está bloqueado. Solo la Asociación o el Técnico pueden 
 PARTO_SQL = """
 SELECT p.id, p.rancho_id, p.madre_id, m.folio AS madre_folio, p.fecha_parto, p.tipo_parto,
        p.crias_nacidas, p.crias_vivas, p.estado, p.alta_extemporanea, p.evento_reproductivo_id,
-       p.correccion_origen_id
+       p.correccion_origen_id,
+       -- HU-44: alguna foto de evidencia todavía no llega al almacenamiento ('pendiente' o 'fallida').
+       -- Cuenta las mismas fotos que el detalle, incluidas las de la corrección de un alta extemporánea.
+       EXISTS (SELECT 1 FROM foto_evidencia f
+                WHERE f.eliminado_en IS NULL AND f.estado_subida <> 'subida'
+                  AND (f.parto_id = p.id
+                       OR (p.correccion_origen_id IS NOT NULL AND f.correccion_id = p.correccion_origen_id))
+       ) AS foto_pendiente
   FROM parto p
   JOIN animal m ON m.id = p.madre_id
  WHERE p.eliminado_en IS NULL
