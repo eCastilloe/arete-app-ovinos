@@ -1,0 +1,254 @@
+{
+  "schema": 1,
+  "checked_at_mexico": "2026-12-03T04:02:18.965354-06:00",
+  "prefix": "QA-HU35-12030338d572",
+  "rancho_id": "6adc9c37-f743-48ff-bed0-436b813cc90c",
+  "birth_id": "e5b9d869-1bda-448f-8d5b-e3cf76d873cc",
+  "checks": [
+    {
+      "name": "mother: UUID y Rancho Demo",
+      "passed": true
+    },
+    {
+      "name": "M1: UUID y Rancho Demo",
+      "passed": true
+    },
+    {
+      "name": "H1: UUID y Rancho Demo",
+      "passed": true
+    },
+    {
+      "name": "H2: UUID y Rancho Demo",
+      "passed": true
+    },
+    {
+      "name": "OFF: UUID y Rancho Demo",
+      "passed": true
+    },
+    {
+      "name": "Madre activa en Mantenimiento",
+      "passed": true
+    },
+    {
+      "name": "M1: vínculo exacto al parto y madre",
+      "passed": true
+    },
+    {
+      "name": "H1: vínculo exacto al parto y madre",
+      "passed": true
+    },
+    {
+      "name": "H2: vínculo exacto al parto y madre",
+      "passed": true
+    },
+    {
+      "name": "Parto triple confirmado y bloqueado",
+      "passed": true
+    },
+    {
+      "name": "M1 conserva baja lógica por muerte",
+      "passed": true
+    },
+    {
+      "name": "M1 única baja QA con UUID esperado",
+      "passed": true
+    },
+    {
+      "name": "M1 sin destete",
+      "passed": true
+    },
+    {
+      "name": "M1 sin pesajes",
+      "passed": true
+    },
+    {
+      "name": "H1: activa y destino correcto",
+      "passed": true
+    },
+    {
+      "name": "H1: un único pesaje de destete 18.50 kg",
+      "passed": true
+    },
+    {
+      "name": "H1: un único destete vinculado al peso",
+      "passed": true
+    },
+    {
+      "name": "H1 conserva UUID de destete API preparado",
+      "passed": true
+    },
+    {
+      "name": "H2: activa y destino correcto",
+      "passed": true
+    },
+    {
+      "name": "H2: un único pesaje de destete 19.25 kg",
+      "passed": true
+    },
+    {
+      "name": "H2: un único destete vinculado al peso",
+      "passed": true
+    },
+    {
+      "name": "OFF: activa y destino correcto",
+      "passed": true
+    },
+    {
+      "name": "OFF: un único pesaje de destete 19.50 kg",
+      "passed": true
+    },
+    {
+      "name": "OFF: un único destete vinculado al peso",
+      "passed": true
+    },
+    {
+      "name": "OFF sigue independiente sin parto asociado",
+      "passed": true
+    }
+  ],
+  "animals": {
+    "mother": {
+      "id": "acf8a319-8031-4787-8f86-a66ffcebc427",
+      "folio": "QA-HU35-12030338d572-MAD",
+      "rancho_id": "6adc9c37-f743-48ff-bed0-436b813cc90c",
+      "madre_id": null,
+      "sexo": "H",
+      "situacion": "activo",
+      "categoria": "vientre",
+      "destino": null,
+      "estado_reproductivo": "vacia",
+      "nacimiento_bloqueado": false
+    },
+    "M1": {
+      "id": "df4d5028-c48d-4b86-9c36-3911acc695e8",
+      "folio": "QA-HU35-12030338d572-M1",
+      "rancho_id": "6adc9c37-f743-48ff-bed0-436b813cc90c",
+      "madre_id": "acf8a319-8031-4787-8f86-a66ffcebc427",
+      "sexo": "M",
+      "situacion": "muerto",
+      "categoria": "cria_lactante",
+      "destino": null,
+      "estado_reproductivo": null,
+      "nacimiento_bloqueado": true
+    },
+    "H1": {
+      "id": "e363c8cd-86e0-4a30-b73a-46c7b254afb3",
+      "folio": "QA-HU35-12030338d572-H1",
+      "rancho_id": "6adc9c37-f743-48ff-bed0-436b813cc90c",
+      "madre_id": "acf8a319-8031-4787-8f86-a66ffcebc427",
+      "sexo": "H",
+      "situacion": "activo",
+      "categoria": "cordero_engorda",
+      "destino": "engorda",
+      "estado_reproductivo": null,
+      "nacimiento_bloqueado": true
+    },
+    "H2": {
+      "id": "58c649af-9f63-4a37-84e0-da6413f9b4cb",
+      "folio": "QA-HU35-12030338d572-H2",
+      "rancho_id": "6adc9c37-f743-48ff-bed0-436b813cc90c",
+      "madre_id": "acf8a319-8031-4787-8f86-a66ffcebc427",
+      "sexo": "H",
+      "situacion": "activo",
+      "categoria": "cordera_recria",
+      "destino": "reemplazo",
+      "estado_reproductivo": null,
+      "nacimiento_bloqueado": true
+    },
+    "OFF": {
+      "id": "fa51881c-2c48-46f8-b5a6-d7e82e1936b6",
+      "folio": "QA-HU35-12030338d572-OFF",
+      "rancho_id": "6adc9c37-f743-48ff-bed0-436b813cc90c",
+      "madre_id": null,
+      "sexo": "H",
+      "situacion": "activo",
+      "categoria": "cordero_engorda",
+      "destino": "engorda",
+      "estado_reproductivo": null,
+      "nacimiento_bloqueado": false
+    }
+  },
+  "weights": {
+    "H1": [
+      {
+        "id": "c8aeb3aa-77a2-48df-b90b-5d8e68227abb",
+        "animal_id": "e363c8cd-86e0-4a30-b73a-46c7b254afb3",
+        "fecha": "2026-12-03",
+        "tipo": "destete",
+        "peso_kg": 18.5
+      }
+    ],
+    "H2": [
+      {
+        "id": "2cefc761-0ef3-4b66-b598-d4fd35ee014f",
+        "animal_id": "58c649af-9f63-4a37-84e0-da6413f9b4cb",
+        "fecha": "2026-12-03",
+        "tipo": "destete",
+        "peso_kg": 19.25
+      }
+    ],
+    "OFF": [
+      {
+        "id": "a6607963-5d6c-4330-a9c5-651a35fbd62c",
+        "animal_id": "fa51881c-2c48-46f8-b5a6-d7e82e1936b6",
+        "fecha": "2026-12-03",
+        "tipo": "destete",
+        "peso_kg": 19.5
+      }
+    ]
+  },
+  "operations": {
+    "baja_M1": [
+      {
+        "id": "9bbc4494-7302-4091-b2b7-b932271b8d15",
+        "animal_id": "df4d5028-c48d-4b86-9c36-3911acc695e8",
+        "tipo": "muerte",
+        "fecha": "2026-12-03",
+        "etapa": "predestete"
+      }
+    ],
+    "destete_H1": [
+      {
+        "id": "4cbcff88-da44-424d-bc8a-636675c78154",
+        "cria_id": "e363c8cd-86e0-4a30-b73a-46c7b254afb3",
+        "madre_id": "acf8a319-8031-4787-8f86-a66ffcebc427",
+        "fecha": "2026-12-03",
+        "pesaje_id": "c8aeb3aa-77a2-48df-b90b-5d8e68227abb",
+        "destino": "engorda"
+      }
+    ],
+    "destete_H2": [
+      {
+        "id": "9343913c-6e36-45d8-80e3-e6336e9c42bb",
+        "cria_id": "58c649af-9f63-4a37-84e0-da6413f9b4cb",
+        "madre_id": "acf8a319-8031-4787-8f86-a66ffcebc427",
+        "fecha": "2026-12-03",
+        "pesaje_id": "2cefc761-0ef3-4b66-b598-d4fd35ee014f",
+        "destino": "recria_reemplazo"
+      }
+    ],
+    "destete_OFF": [
+      {
+        "id": "601f4ea5-da55-4f4b-b9e6-af142d99969f",
+        "cria_id": "fa51881c-2c48-46f8-b5a6-d7e82e1936b6",
+        "madre_id": null,
+        "fecha": "2026-12-03",
+        "pesaje_id": "a6607963-5d6c-4330-a9c5-651a35fbd62c",
+        "destino": "engorda"
+      }
+    ]
+  },
+  "limitations": [
+    "La foto es una imagen técnica QA, no evidencia ganadera real.",
+    "El estado final de API no demuestra por sí solo la captura sin conexión ni las notificaciones con app cerrada/sin sesión; conservar esas pruebas aparte.",
+    "Foto técnica aún pendiente de Storage; la firma respondió HTTP 500 durante la preparación. No se acredita la subida."
+  ],
+  "photo": {
+    "id": "f74331fe-c460-45ae-8073-5f930449ee96",
+    "estado_subida": "pendiente",
+    "upload_complete": false,
+    "technical_image_only": true
+  },
+  "functional_checks_pass": true,
+  "functional_checks_count": 25
+}

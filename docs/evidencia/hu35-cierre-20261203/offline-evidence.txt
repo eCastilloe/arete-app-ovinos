@@ -1,0 +1,3 @@
+PREPARED: fixture, sesión/rancho, cola vacía y snapshot real verificados. UUID 601f4ea5-da55-4f4b-b9e6-af142d99969f. Cortar red desde la UI antes de capture.
+CAPTURED: sin red real, SAVED_OFFLINE; una operación Room c3bcc4a8-5bcf-40b8-99e5-29f4ff4f219b, UUID/cuerpo intactos y reapertura bloqueada. Recuperar red desde la UI antes de verify.
+VERIFIED: SyncWorker real → Room synced, mismo op_id/UUID/cuerpo; GET real engorda, 19.50 kg, 2026-12-03 y exactamente un pesaje de destete. Sin escrituras directas del test a la API.
