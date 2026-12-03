@@ -53,7 +53,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 },
                 onTeam = { navController.navigate(AppRoutes.TEAM) { launchSingleTop = true } },
                 onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } },
-                onIndicators = { navController.navigate(AppRoutes.INDICATORS) { launchSingleTop = true } }
+                onIndicators = { navController.navigate(AppRoutes.INDICATORS) { launchSingleTop = true } },
                 onExport = { navController.navigate(AppRoutes.SABANA) { launchSingleTop = true } }
             )
         }

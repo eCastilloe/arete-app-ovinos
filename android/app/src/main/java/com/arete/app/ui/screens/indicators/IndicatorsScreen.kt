@@ -140,7 +140,7 @@ internal fun calvingDetail(v: IndicatorValue) =
     else "No hay hembras preñadas en este periodo"
 
 internal fun prolificacyDetail(v: IndicatorValue) =
-    if (v.hasData) "Crías nacidas: ${v.numerator.toInt()} · Hembras paridas: ${v.denominator}"
+    if (v.hasData) "Crías nacidas: ${v.numerator.toInt()} · Partos: ${v.denominator}"
     else "No hay partos en este periodo"
 
 internal fun mortalityDetail(v: IndicatorValue) =

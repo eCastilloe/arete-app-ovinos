@@ -95,7 +95,7 @@ fun HomeScreen(
                 enabled = readerState !is ReaderState.Reading
             )
             if (access == null) AreteSecondaryButton("Consultar permisos", viewModel::refreshAccess)
-            RanchActions(access, onInventory, onTeam, onIndicators = onIndicators)
+            RanchActions(access, onInventory, onTeam, onExport = onExport, onIndicators = onIndicators)
             DemoTeamControls(viewModel.teamRepository)
             AreteSecondaryButton(text = "Cerrar sesión", onClick = viewModel::logout)
         }

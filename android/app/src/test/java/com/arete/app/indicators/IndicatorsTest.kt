@@ -39,6 +39,12 @@ class IndicatorsTest {
         assertTrue(indicators(value(3.1, "3.1 %", 31.0, 1000)).mortalityAlert)
         assertFalse(indicators(value(0.0, "0.0 %", 0.0, 12)).mortalityAlert)
     }
+    @Test fun theAlertUsesTheUnroundedProportion() {
+        // 1 de 33 = 3.03 %: la API lo redondea a 3.0, pero supera el 3 % (CA-10.4).
+        assertTrue(indicators(value(3.0, "3.0 %", 1.0, 33)).mortalityAlert)
+        // 3 de 100 = 3 % exacto: no lo supera.
+        assertFalse(indicators(value(3.0, "3.0 %", 3.0, 100)).mortalityAlert)
+    }
     @Test fun noDataIsNeverAnAlert() {
         assertFalse(indicators(noData).mortalityAlert)
         assertFalse(noData.hasData)
@@ -83,7 +89,7 @@ class IndicatorsTest {
     @Test fun detailTextsShowTheCountsOrExplainTheMissingData() {
         assertEquals("Preñadas: 9 de 10 expuestas", pregnancyDetail(value(90.0, "90.0 %", 9.0, 10)))
         assertEquals("Paridas: 8 de 9 preñadas", calvingDetail(value(88.9, "88.9 %", 8.0, 9)))
-        assertEquals("Crías nacidas: 12 · Hembras paridas: 8", prolificacyDetail(value(1.5, "1.50", 12.0, 8)))
+        assertEquals("Crías nacidas: 12 · Partos: 8", prolificacyDetail(value(1.5, "1.50", 12.0, 8)))
         assertEquals("Crías muertas antes del destete: 1 de 12 nacidas", mortalityDetail(value(8.3, "8.3 %", 1.0, 12)))
         assertEquals("Destetes registrados: 2", weightDetail(value(17.5, "17.5 kg", 35.0, 2)))
         assertEquals("No hay hembras expuestas en este periodo", pregnancyDetail(noData))

@@ -18,8 +18,12 @@ data class Indicators(
     val mortality: IndicatorValue,
     val weaningWeight: IndicatorValue
 ) {
-    /** CA-10.4: la mortalidad se resalta cuando supera el umbral de RF-10. */
-    val mortalityAlert get() = mortality.value?.let { it > MORTALITY_ALERT_PERCENT } ?: false
+    /**
+     * CA-10.4: la mortalidad se resalta cuando supera el umbral de RF-10. Se compara la proporción
+     * sin redondear: 1 de 33 (3.03 %) se muestra "3.0 %", pero sí supera el 3 %.
+     */
+    val mortalityAlert get() = mortality.hasData && mortality.denominator > 0 &&
+        mortality.numerator * 100 > MORTALITY_ALERT_PERCENT * mortality.denominator
 }
 
 /** RF-10: mortalidad nacimiento–destete por encima de 3 % se marca como alerta. */
