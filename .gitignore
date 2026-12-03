@@ -25,3 +25,6 @@ Thumbs.db
 
 # HU-58: respaldos descargados de la BD (cifrados, pero nunca al repo)
 respaldos/
+
+# Planes y especificaciones que genera la herramienta de IA: notas de trabajo, no documentación de Arete
+docs/superpowers/

@@ -44,6 +44,14 @@ class RemoteAnimalDetailTest {
         assertEquals(3.2, detail.displayWeightKg)
         assertTrue(detail.usesBirthWeight)
     }
+    // HU-34: pesar pide puede_capturar, que es distinto de editar la ficha.
+    @Test fun capturePermissionIsReadApartFromEditPermission() = runBlocking {
+        val capture = RanchAccessDto("r1", "Rancho 1", "encargado", "asignado", true, false, false, false)
+        val detail = repository(ranches = listOf(capture)).loadDetail("a1")
+        assertTrue(detail.canCapture)
+        assertFalse(detail.canEdit)
+        assertFalse(repository().loadDetail("a1").canCapture)
+    }
     @Test fun measuredWeightTakesPrecedenceOverBirthWeight() = runBlocking {
         val detail = repository(dto.copy(lastWeightKg = 17.0)).loadDetail("a1")
         assertEquals(17.0, detail.displayWeightKg)
