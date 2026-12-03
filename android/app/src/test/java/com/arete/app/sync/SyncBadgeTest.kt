@@ -69,6 +69,21 @@ class SyncBadgeTest {
         assertTrue(badges["c"]!!.reason!!.contains("otra persona"))
     }
 
+    @Test fun anAnimalShowsTheMostUrgentOfItsRecords() {
+        // Un pesaje rechazado no queda tapado por una edición pendiente del mismo animal.
+        val owners = mapOf("w-1" to "a", "w-2" to "b")
+        val badges = syncBadges(listOf(
+            op(1, "a", PendingOperationEntity.STATUS_PENDING, type = "actualizar"),
+            op(2, "w-1", PendingOperationEntity.STATUS_REJECTED, code = "DATOS_INVALIDOS").copy(entityName = "pesaje"),
+            op(3, "b", PendingOperationEntity.STATUS_SYNCED, type = "actualizar", resolvedAt = now.minusSeconds(60)),
+            op(4, "w-2", PendingOperationEntity.STATUS_PENDING).copy(entityName = "pesaje")
+        ), now) { if (it.entityName == "pesaje") owners[it.entityId] else it.entityId }
+        assertEquals(SyncState.REJECTED, badges["a"]?.state)
+        assertEquals("No se pudo enviar el pesaje: el servidor no aceptó los datos capturados", badges["a"]?.label)
+        assertEquals(SyncState.PENDING, badges["b"]?.state)
+        assertNull(badges["w-1"])
+    }
+
     private fun animal(id: String, folio: String) = InventoryAnimal(id, "ranch-1", folio, sex = AnimalSex.FEMALE,
         category = AnimalCategory.EWE, breed = "Dorper")
 

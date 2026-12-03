@@ -10,6 +10,7 @@ import com.arete.app.data.remote.dto.apiBody
 import com.arete.app.data.repository.*
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -236,6 +237,45 @@ class RanchSnapshotTest {
         val offline = OfflineAnimalDetailRepository({ throw UnknownHostException("sin señal") },
             OfflineRanchSource({ ranch }, { "user-1" }, repository)).loadDetail("new-1")
         assertEquals(offline.animal.form.folio, detail.animal.form.folio)
+    }
+
+    private suspend fun enqueueRecord(entity: String, id: String, key: String, animalId: String) =
+        dao.insert(pending("op-${dao.rows.value.size}").copy(entityName = entity, entityId = id,
+            payload = JsonObject().apply { addProperty("id", id); addProperty(key, animalId) }.toString()))
+
+    @Test fun weighingsAndBirthsMarkTheAnimalTheyBelongTo() = runBlocking {
+        // CA-14.1: el pesaje sin señal marca la ficha del animal pesado.
+        // CA-14.4: el parto rechazado marca a la madre con el motivo.
+        val repository = repository(page(1, 2, animal("m-1", "M1"), animal("a-1", "A1")))
+        repository.download("user-1", ranch)
+        enqueueRecord("pesaje", "w-1", "animal_id", "a-1")
+        enqueueRecord("parto", "p-1", "madre_id", "m-1")
+        dao.saveResult(dao.rows.value.last().opId, PendingOperationEntity.STATUS_REJECTED, "MES_CERRADO",
+            "Requiere alta por la Asociación", null)
+        // Una edición pendiente de la madre no tapa el rechazo de su parto.
+        enqueue("actualizar", "m-1", JsonObject().apply { addProperty("folio", "M1-B"); addProperty("version", 1) })
+
+        val badges = repository.badges("user-1", "ranch-1")
+        assertEquals(SyncState.PENDING, badges["a-1"]?.state)
+        assertEquals("No se pudo enviar el parto: Requiere alta por la Asociación", badges["m-1"]?.label)
+        assertEquals(setOf("a-1", "m-1"), badges.keys)
+        // Sin señal, la copia lleva las mismas marcas y el pesaje no aparece como animal.
+        val copy = repository.load("user-1", "ranch-1")!!
+        assertEquals(badges, copy.syncBadges)
+        assertNull(copy.detail("w-1"))
+        // Otro usuario del mismo celular no ve estas marcas.
+        assertTrue(repository.badges("user-2", "ranch-1").isEmpty())
+    }
+
+    @Test fun aWeighingSavedWithoutSignalChangesTheBadgeWithoutReloading() = runBlocking {
+        val repository = repository(page(1, 1, animal("a-1", "A1")))
+        repository.download("user-1", ranch)
+        val badges = repository.observeBadges("user-1", "ranch-1")
+        assertTrue(badges.first().isEmpty())
+        enqueueRecord("pesaje", "w-1", "animal_id", "a-1")
+        assertEquals(SyncState.PENDING, badges.first()["a-1"]?.state)
+        dao.saveResult(dao.rows.value.single().opId, PendingOperationEntity.STATUS_SYNCED, null, null, null)
+        assertEquals(SyncState.SYNCED, badges.first()["a-1"]?.state)
     }
 
     @Test fun withSignalTheDetailOfAnAnimalOnlyInThePhoneIsBuiltLocally() = runBlocking {
