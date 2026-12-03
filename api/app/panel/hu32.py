@@ -1,7 +1,7 @@
-"""HU-32: lectura y presentación, sin sesión propia ni rutas de producción.
+"""HU-32: lectura y presentación para las rutas del panel integrado.
 
-El host HU-16 debe proporcionar un GET autenticado y el rancho autorizado.
-Contratos: HU-31 (PR #36), HU-37 (PR #30) y HU-05 (main).
+El host HU-16 proporciona un GET autenticado y el rancho autorizado.
+Contratos integrados: HU-31 (bitácora), HU-37 (esperados) y HU-05 (fotos).
 No se consulta la BD, no se escribe ni se recalcula la gestación o su alerta.
 """
 from dataclasses import dataclass
@@ -280,12 +280,27 @@ class PanelReader:
         except (ValidationError, ValueError) as exc:
             raise PanelError(502, "La lista de partos esperados no tiene el formato esperado.") from exc
         end = today + timedelta(days=6)
-        data = [item for item in data if item.fpp_desde <= end and item.fpp_hasta >= today]
-        rows = []
-        for item in sorted(data, key=lambda item: (item.fpp_desde, item.folio, str(item.evento_id))):
-            alert, css = ALERTS.get(item.alerta, ("Estado de alerta por confirmar", "unknown"))
-            rows.append({"id": str(item.evento_id), "folio": item.folio,
-                         "method_label": METHODS.get(item.metodo, "Método por confirmar"),
-                         "start": format_date(item.fpp_desde), "end": format_date(item.fpp_hasta),
-                         "alert_label": alert, "alert_class": css})
-        return {"start": format_date(today), "end": format_date(end), "total": len(rows), "rows": rows}
+        weekly = sorted(
+            (item for item in data if item.fpp_desde <= end and item.fpp_hasta >= today),
+            key=lambda item: (item.fpp_desde, item.folio, str(item.evento_id)),
+        )
+        # HU-37 decide qué eventos siguen en curso y su alerta. La fecha solo
+        # separa las ventanas ya terminadas de la agenda semanal; no inventa alertas.
+        overdue = sorted(
+            (item for item in data if item.alerta == "vencido_sin_parto" and item.fpp_hasta < today),
+            key=lambda item: (item.fpp_hasta, item.folio, str(item.evento_id)),
+        )
+
+        def rows_for(items):
+            rows = []
+            for item in items:
+                alert, css = ALERTS.get(item.alerta, ("Estado de alerta por confirmar", "unknown"))
+                rows.append({"id": str(item.evento_id), "folio": item.folio,
+                             "method_label": METHODS.get(item.metodo, "Método por confirmar"),
+                             "start": format_date(item.fpp_desde), "end": format_date(item.fpp_hasta),
+                             "alert_label": alert, "alert_class": css})
+            return rows
+
+        return {"start": format_date(today), "end": format_date(end),
+                "total": len(weekly), "rows": rows_for(weekly),
+                "overdue_total": len(overdue), "overdue_rows": rows_for(overdue)}

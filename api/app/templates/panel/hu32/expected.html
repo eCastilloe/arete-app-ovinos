@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "hu32/components.html" import ranch_heading, error_message, female_tag with context %}
+{% from "hu32/components.html" import ranch_heading, error_message, expected_table with context %}
 {% block title %}Partos esperados · Arete{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('panel_static', path='hu32/views.css') }}">
 <section class="hu32-view hu32-expected">
-  {{ ranch_heading('Partos esperados', 'Revisa las fechas probables y las hembras que necesitan seguimiento esta semana.') }}
+  {{ ranch_heading('Partos esperados', 'Revisa las fechas probables de esta semana y las ventanas terminadas sin un parto registrado.') }}
   {% if error %}
     {{ error_message(error) }}
   {% elif schedule %}
@@ -14,30 +14,7 @@
     </div>
     {% if schedule.rows %}
     <p class="hu32-muted">Ordenados por el inicio de la fecha probable de parto.</p>
-    <p class="hu32-scroll-help" id="expected-table-help">En pantallas pequeñas, desliza la tabla para consultar todas las columnas.</p>
-    <div class="hu32-table-scroll" role="region" aria-label="Lista de partos esperados" aria-describedby="expected-table-help" tabindex="0">
-      <table class="hu32-schedule">
-        <thead>
-          <tr>
-            <th scope="col">Hembra</th>
-            <th scope="col">Fecha probable de parto</th>
-            <th scope="col">Método</th>
-            <th scope="col">Seguimiento</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in schedule.rows %}
-          {% set alert_class = row.alert_class if row.alert_class in ['upcoming', 'window', 'overdue', 'scheduled', 'unknown'] else 'unknown' %}
-          <tr>
-            <th scope="row">{{ female_tag(row.folio) }}</th>
-            <td><span class="hu32-date-range">{{ row.start }}<span>al {{ row.end }}</span></span></td>
-            <td>{{ row.method_label }}</td>
-            <td><span class="hu32-alert hu32-alert-{{ alert_class }}">{{ row.alert_label }}</span></td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {{ expected_table(schedule.rows, 'expected-table', 'Lista de partos esperados de la semana') }}
     <p class="hu32-footnote">Las fechas son estimadas. La alerta indica qué hembras conviene revisar; no confirma que el parto haya ocurrido.</p>
     {% else %}
     <section class="hu32-notice">
@@ -45,6 +22,21 @@
       <p>La consulta corresponde al rancho {{ ranch.name }}. Los eventos reproductivos registrados permiten estimar las próximas fechas de parto.</p>
     </section>
     {% endif %}
+    <section class="hu32-overdue" aria-labelledby="overdue-heading">
+      <div class="hu32-section-heading">
+        <h2 id="overdue-heading">Vencidos sin parto</h2>
+        <p>{{ schedule.overdue_total }} {{ 'parto pendiente de registrar' if schedule.overdue_total == 1 else 'partos pendientes de registrar' }}</p>
+      </div>
+      {% if schedule.overdue_rows %}
+      <p>La ventana estimada terminó y aún no hay un parto registrado. Revisa la hembra o avisa al veterinario.</p>
+      <p class="hu32-muted">Ordenados por el final de la ventana, del más antiguo al más reciente.</p>
+      {{ expected_table(schedule.overdue_rows, 'overdue-table', 'Lista de vencidos sin parto') }}
+      {% else %}
+      <div class="hu32-notice">
+        <p>No hay partos vencidos sin registrar en el rancho {{ ranch.name }}.</p>
+      </div>
+      {% endif %}
+    </section>
   {% else %}
   <section class="hu32-notice">
     <h2>No hay una consulta disponible</h2>

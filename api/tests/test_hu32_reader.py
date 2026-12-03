@@ -228,3 +228,43 @@ def test_invalid_expected_window_fails_instead_of_inventing_dates():
     with pytest.raises(PanelError) as error:
         asyncio.run(PanelReader(Transport([expected_row(1, "2026-12-02", "2026-11-29")])).expected(ACTIVE, date(2026, 11, 29)))
     assert error.value.status == 502
+
+
+def test_overdue_is_separate_sorted_and_keeps_weekly_boundaries():
+    data = [expected_row(3, "2026-11-20", "2026-11-28", "vencido_sin_parto"),
+            expected_row(2, "2026-11-20", "2026-11-27", "vencido_sin_parto"),
+            expected_row(1, "2026-11-20", "2026-11-27", "vencido_sin_parto"),
+            expected_row(4, "2026-11-20", "2026-11-29"),
+            expected_row(5, "2026-12-05", "2026-12-09", "mover_a_corral_parto"),
+            expected_row(6, "2026-12-06", "2026-12-10", "programado")]
+    original = deepcopy(data)
+    transport = Transport(data)
+    result = asyncio.run(PanelReader(transport).expected(ACTIVE, date(2026, 11, 29)))
+    assert [row["folio"] for row in result["rows"]] == ["4", "5"]
+    assert [row["folio"] for row in result["overdue_rows"]] == ["1", "2", "3"]
+    assert result["total"] == 2 and result["overdue_total"] == 3
+    assert all(row["alert_class"] == "overdue" for row in result["overdue_rows"])
+    assert data == original
+    assert transport.calls == [f"/ranchos/{RANCH}/partos-esperados"]
+
+
+def test_dates_alone_do_not_invent_an_overdue_alert():
+    data = [expected_row(1, "2026-11-20", "2026-11-28", "estado_nuevo"),
+            expected_row(2, "2026-11-20", "2026-11-28", "en_ventana"),
+            expected_row(3, "2026-11-20", "2026-11-29", "vencido_sin_parto")]
+    result = asyncio.run(PanelReader(Transport(data)).expected(ACTIVE, date(2026, 11, 29)))
+    assert result["overdue_rows"] == [] and result["overdue_total"] == 0
+    # La ventana que termina hoy sigue en la semana; no se altera la alerta remota.
+    assert [row["folio"] for row in result["rows"]] == ["3"]
+
+
+def test_only_overdue_and_ranch_switch_do_not_reuse_previous_results():
+    data = [expected_row(1, "2026-11-20", "2026-11-28", "vencido_sin_parto")]
+    transport = Transport(data, [])
+    reader = PanelReader(transport)
+    first = asyncio.run(reader.expected(ACTIVE, date(2026, 11, 29)))
+    second = asyncio.run(reader.expected(ActiveRanch(OTHER, "Otro"), date(2026, 11, 29)))
+    assert first["total"] == 0 and first["overdue_total"] == 1
+    assert second["rows"] == [] and second["overdue_rows"] == []
+    assert second["total"] == second["overdue_total"] == 0
+    assert transport.calls[-1] == f"/ranchos/{OTHER}/partos-esperados"

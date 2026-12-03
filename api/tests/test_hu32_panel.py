@@ -191,3 +191,56 @@ def test_session_without_ranch_shows_no_data(client, monkeypatch):
     response = client.get(AUDIT_URL)
     assert response.status_code == 404 and "Sin rancho activo" in response.text
     assert not client.calls
+
+
+def test_expected_overdue_follows_authorized_ranch_and_server_date(client, monkeypatch):
+    monkeypatch.setattr(panel_hu32, "server_date", lambda: date(2026, 11, 29))
+    response = client.get("/panel/partos-esperados?today=2099-01-01&rancho_id=ajeno")
+    assert response.status_code == 200
+    assert "Vencidos sin parto" in response.text and '>122</strong>' in response.text
+    assert '4 partos esperados' in response.text
+    assert '>120</strong>' not in response.text  # Empieza después de los siete días.
+    assert response.headers["cache-control"] == "no-store"
+    assert client.token not in response.text
+    changed = client.post("/panel/rancho-activo", data={
+        "csrf": client.cookies[panel.CSRF], "rancho_id": RANCHES["b"]["id"],
+        "volver": "/panel/partos-esperados",
+    })
+    assert changed.status_code == 200
+    assert '>E-222</strong>' in changed.text and '>122</strong>' not in changed.text
+    assert '>E-179</strong>' in changed.text and '>79</strong>' not in changed.text
+    assert client.calls[-1][1] == f"/ranchos/{RANCHES['b']['id']}/partos-esperados"
+
+
+@pytest.mark.parametrize("status", [401, 403, 503])
+def test_expected_failure_never_keeps_weekly_or_overdue_data(client, monkeypatch, status):
+    monkeypatch.setattr(panel_hu32, "server_date", lambda: date(2026, 11, 29))
+    assert '>122</strong>' in client.get("/panel/partos-esperados").text
+
+    async def failure(*args, **kwargs):
+        return httpx.Response(status, json={"detail": "interno-no-publicar"})
+
+    monkeypatch.setattr(panel, "api", failure)
+    response = client.get("/panel/partos-esperados", follow_redirects=False)
+    assert 'class="hu32-animal-tag"' not in response.text
+    assert "interno-no-publicar" not in response.text
+    if status == 401:
+        assert response.status_code == 303
+        assert response.headers["location"] == "/panel/login"
+        assert panel.TOKEN not in client.cookies
+    else:
+        assert response.status_code == status
+
+
+def test_expected_only_overdue_remains_visible_when_week_is_empty(client, monkeypatch):
+    monkeypatch.setattr(panel_hu32, "server_date", lambda: date(2026, 11, 29))
+
+    async def only_overdue(*args, **kwargs):
+        return httpx.Response(200, json=[row for row in expected_births("a")
+                                       if row["alerta"] == "vencido_sin_parto"])
+
+    monkeypatch.setattr(panel, "api", only_overdue)
+    response = client.get("/panel/partos-esperados")
+    assert response.status_code == 200
+    assert "No hay partos esperados para estas fechas" in response.text
+    assert "Vencidos sin parto" in response.text and '>122</strong>' in response.text

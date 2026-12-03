@@ -36,13 +36,22 @@ async def fixture_api(request, method, path, **kwargs):
         return httpx.Response({"denied": 403, "expired": 401, "error": 503}[scenario], json={})
     parsed = urlsplit(path)
     query = parse_qs(parsed.query)
+    if parsed.path == "/auth/yo":
+        return httpx.Response(200, json={"ranchos": [
+            {"rancho_id": ranch["id"], "puede_corregir": False}
+            for ranch in RANCHES.values()]})
     for key, ranch in RANCHES.items():
         if parsed.path == f"/partos/{ranch['birth_id']}/bitacora":
             return httpx.Response(200, json=audit_page(key,
                 offset=int(query["desplazamiento"][0]), limit=int(query["limite"][0]),
                 pending=True, empty=scenario == "empty"))
         if parsed.path == f"/ranchos/{ranch['id']}/partos-esperados":
-            return httpx.Response(200, json=expected_births(key, empty=scenario == "empty"))
+            rows = expected_births(key, empty=scenario == "empty")
+            if scenario == "only-overdue":
+                rows = [row for row in rows if row["alerta"] == "vencido_sin_parto"]
+            elif scenario == "only-week":
+                rows = [row for row in rows if row["alerta"] != "vencido_sin_parto"]
+            return httpx.Response(200, json=rows)
         if parsed.path == f"/ranchos/{ranch['id']}/partos":
             return httpx.Response(200, json=[] if scenario == "empty" else [{
                 "id": ranch["birth_id"], "madre_id": ranch["mother_id"],
