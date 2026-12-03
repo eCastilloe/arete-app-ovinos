@@ -26,11 +26,14 @@ data class AnimalDetail(
     val entryReasonLabel: String = animal.form.reason?.label.orEmpty(),
     /** HU-42: sin señal, la ficha sale de la copia guardada en este momento. */
     val savedOfflineAt: java.time.Instant? = null,
-    /** Tiene un alta o edición que todavía no llega al servidor. */
-    val pendingSync: Boolean = false,
+    /** HU-43: estado de sincronización de lo capturado en este celular para este animal. */
+    val syncBadge: SyncBadge? = null,
     /** HU-25 y HU-34: puede registrar partos y pesajes (puede_capturar), que es distinto de editar la ficha (HU-12). */
     val canCapture: Boolean = false
-)
+) {
+    /** Tiene un alta o edición que todavía no llega al servidor. */
+    val pendingSync: Boolean get() = syncBadge?.state == SyncState.PENDING
+}
 
 /** Prefer a measured weight; birth weight is only a fallback. */
 val AnimalDetail.displayWeightKg: Double? get() = animal.lastWeightKg?.takeIf { it.isFinite() && it > 0 }

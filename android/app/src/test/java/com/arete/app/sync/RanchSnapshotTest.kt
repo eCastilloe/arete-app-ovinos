@@ -1,6 +1,7 @@
 package com.arete.app.sync
 
 import com.arete.app.data.local.dao.RanchSnapshotDao
+import com.arete.app.data.local.entity.PendingOperationEntity
 import com.arete.app.data.local.entity.RanchSnapshotEntity
 import com.arete.app.data.model.*
 import com.arete.app.data.remote.SnapshotApiService
@@ -9,6 +10,7 @@ import com.arete.app.data.remote.dto.apiBody
 import com.arete.app.data.repository.*
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -177,6 +179,123 @@ class RanchSnapshotTest {
         val detail = OfflineAnimalDetailRepository({ throw UnknownHostException("sin señal") }, source).loadDetail("new-1")
         assertTrue(detail.pendingSync)
         assertEquals("M1", detail.motherLabel)
+    }
+
+    @Test fun rejectedCreateKeepsItsDataAndRejectedEditDoesNot() = runBlocking {
+        // CA-14.4: lo capturado no desaparece aunque el servidor lo rechace.
+        val repository = repository(page(1, 2, animal("m-1", "M1"), animal("a-1", "A1", version = 3)))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        enqueue("actualizar", "a-1", form.copy(clientId = "a-1", folio = "A1-RECHAZADO").apiBody(42, 3))
+        dao.rows.value.forEach { dao.saveResult(it.opId, PendingOperationEntity.STATUS_REJECTED, "DATOS_INVALIDOS", null, null) }
+
+        val copy = repository.load("user-1", "ranch-1")!!
+        assertEquals("SIN-SENAL", copy.detail("new-1")?.folio)
+        assertEquals(SyncState.REJECTED, copy.syncBadges["new-1"]?.state)
+        // La edición rechazada no cambia la ficha del servidor; solo lleva la marca con el motivo.
+        assertEquals("A1", copy.detail("a-1")?.folio)
+        assertEquals("el servidor no aceptó los datos capturados", copy.syncBadges["a-1"]?.reason)
+        assertTrue(copy.pendingIds.isEmpty())
+    }
+
+    @Test fun withSignalTheInventoryAddsWhatTheServerDoesNotHaveYet() = runBlocking {
+        val repository = repository(page(1, 1, animal("m-1", "M1")))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        enqueue("crear", "ya-subido", form.copy(clientId = "ya-subido", folio = "SUBIDO").apiBody(42, null))
+        dao.rows.value = dao.rows.value.map { if (it.entityId != "ya-subido") it
+            else it.copy(status = PendingOperationEntity.STATUS_SYNCED, resolvedAt = savedAt.toEpochMilli()) }
+        val server = InventorySnapshot("ranch-1", "Rancho Uno", listOf(
+            InventoryAnimal("m-1", "ranch-1", "M1", sex = AnimalSex.FEMALE, category = AnimalCategory.EWE, breed = "Dorper"),
+            InventoryAnimal("ya-subido", "ranch-1", "SUBIDO", sex = AnimalSex.FEMALE, category = AnimalCategory.EWE, breed = "Dorper")))
+
+        val inventory = LocalChangesInventoryRepository({ server }, repository, { "user-1" }).load()
+        assertEquals(listOf("M1", "SUBIDO", "SIN-SENAL"), inventory.animals.map { it.folio })
+        assertEquals(SyncState.PENDING, inventory.syncBadges["new-1"]?.state)
+        assertEquals(SyncState.SYNCED, inventory.syncBadges["ya-subido"]?.state)
+        // Otra sesión del celular no ve la cola de este usuario, y el modo demo queda igual.
+        assertEquals(2, LocalChangesInventoryRepository({ server }, repository, { "user-2" }).load().animals.size)
+        assertEquals(server.copy(isDemo = true),
+            LocalChangesInventoryRepository({ server.copy(isDemo = true) }, repository, { "user-1" }).load())
+    }
+
+    @Test fun withSignalAnAnimalCreatedAndEditedWithoutSignalShowsTheEdit() = runBlocking {
+        val repository = repository(page(1, 1, animal("m-1", "M1")))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        enqueue("actualizar", "new-1", form.copy(folio = "SIN-SENAL-EDITADO", breed = "Katahdin").apiBody(7, 1))
+        val server = InventorySnapshot("ranch-1", "Rancho Uno", listOf(
+            InventoryAnimal("m-1", "ranch-1", "M1", sex = AnimalSex.FEMALE, category = AnimalCategory.EWE, breed = "Dorper")))
+
+        // Con señal, antes de que termine el envío: se ve lo último capturado, igual que sin señal.
+        val inventory = LocalChangesInventoryRepository({ server }, repository, { "user-1" }).load()
+        assertEquals(listOf("M1", "SIN-SENAL-EDITADO"), inventory.animals.map { it.folio })
+        val detail = LocalChangesDetailRepository({ throw AnimalDetailNotFoundException() }, { ranch }, repository, { "user-1" })
+            .loadDetail("new-1")
+        assertEquals("SIN-SENAL-EDITADO", detail.animal.form.folio)
+        assertEquals("Katahdin", detail.animal.form.breed)
+        val offline = OfflineAnimalDetailRepository({ throw UnknownHostException("sin señal") },
+            OfflineRanchSource({ ranch }, { "user-1" }, repository)).loadDetail("new-1")
+        assertEquals(offline.animal.form.folio, detail.animal.form.folio)
+    }
+
+    private suspend fun enqueueRecord(entity: String, id: String, key: String, animalId: String) =
+        dao.insert(pending("op-${dao.rows.value.size}").copy(entityName = entity, entityId = id,
+            payload = JsonObject().apply { addProperty("id", id); addProperty(key, animalId) }.toString()))
+
+    @Test fun weighingsAndBirthsMarkTheAnimalTheyBelongTo() = runBlocking {
+        // CA-14.1: el pesaje sin señal marca la ficha del animal pesado.
+        // CA-14.4: el parto rechazado marca a la madre con el motivo.
+        val repository = repository(page(1, 2, animal("m-1", "M1"), animal("a-1", "A1")))
+        repository.download("user-1", ranch)
+        enqueueRecord("pesaje", "w-1", "animal_id", "a-1")
+        enqueueRecord("parto", "p-1", "madre_id", "m-1")
+        dao.saveResult(dao.rows.value.last().opId, PendingOperationEntity.STATUS_REJECTED, "MES_CERRADO",
+            "Requiere alta por la Asociación", null)
+        // Una edición pendiente de la madre no tapa el rechazo de su parto.
+        enqueue("actualizar", "m-1", JsonObject().apply { addProperty("folio", "M1-B"); addProperty("version", 1) })
+
+        val badges = repository.badges("user-1", "ranch-1")
+        assertEquals(SyncState.PENDING, badges["a-1"]?.state)
+        assertEquals("No se pudo enviar el parto: Requiere alta por la Asociación", badges["m-1"]?.label)
+        assertEquals(setOf("a-1", "m-1"), badges.keys)
+        // Sin señal, la copia lleva las mismas marcas y el pesaje no aparece como animal.
+        val copy = repository.load("user-1", "ranch-1")!!
+        assertEquals(badges, copy.syncBadges)
+        assertNull(copy.detail("w-1"))
+        // Otro usuario del mismo celular no ve estas marcas.
+        assertTrue(repository.badges("user-2", "ranch-1").isEmpty())
+    }
+
+    @Test fun aWeighingSavedWithoutSignalChangesTheBadgeWithoutReloading() = runBlocking {
+        val repository = repository(page(1, 1, animal("a-1", "A1")))
+        repository.download("user-1", ranch)
+        val badges = repository.observeBadges("user-1", "ranch-1")
+        assertTrue(badges.first().isEmpty())
+        enqueueRecord("pesaje", "w-1", "animal_id", "a-1")
+        assertEquals(SyncState.PENDING, badges.first()["a-1"]?.state)
+        dao.saveResult(dao.rows.value.single().opId, PendingOperationEntity.STATUS_SYNCED, null, null, null)
+        assertEquals(SyncState.SYNCED, badges.first()["a-1"]?.state)
+    }
+
+    @Test fun withSignalTheDetailOfAnAnimalOnlyInThePhoneIsBuiltLocally() = runBlocking {
+        val repository = repository(page(1, 1, animal("m-1", "M1")))
+        repository.download("user-1", ranch)
+        enqueue("crear", "new-1", form.apiBody(42, null))
+        val notFound = AnimalDetailRepository { throw AnimalDetailNotFoundException() }
+        val detail = LocalChangesDetailRepository(notFound, { ranch }, repository, { "user-1" }).loadDetail("new-1")
+        assertEquals("SIN-SENAL", detail.animal.form.folio)
+        assertEquals("M1", detail.motherLabel)
+        assertTrue(detail.pendingSync)
+        // El rancho permite editar y capturar, pero la API todavía no tiene este animal: solo lectura.
+        assertTrue(ranch.canEdit)
+        assertFalse(detail.canEdit)
+        assertFalse(detail.canCapture)
+        // Lo que no está ni en el servidor ni en la cola sigue sin estar disponible.
+        assertThrows(AnimalDetailNotFoundException::class.java) {
+            runBlocking { LocalChangesDetailRepository(notFound, { ranch }, repository, { "user-1" }).loadDetail("no-existe") }
+        }
+        Unit
     }
 
     @Test fun editorCopyRespectsPermissionsAndMissingAnimals() = runBlocking {

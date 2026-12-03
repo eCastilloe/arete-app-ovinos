@@ -12,6 +12,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arete.app.data.model.InventoryCategory
+import com.arete.app.data.model.AnimalSituation
+import com.arete.app.data.model.SyncBadge
+import com.arete.app.data.model.SyncState
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.arete.app.data.repository.*
 import com.arete.app.ui.screens.inventory.InventoryScreen
 import com.arete.app.ui.screens.inventory.InventoryViewModel
@@ -159,5 +163,34 @@ class InventoryScreenTest {
         assertTrue("Búsqueda tardó $elapsed ms (máximo 1000)", elapsed <= 1000)
         reveal("animal-animal-20379")
         compose.onNode(hasText("C-380") and hasAnyAncestor(hasTestTag("animal-animal-20379"))).assertIsDisplayed()
+    }
+
+    /** HU-43: la marca de la fila cambia sola cuando la cola recibe la respuesta del servidor. */
+    @Test fun syncBadgeChangesOnScreenWithoutReloading() {
+        val base = DemoInventoryData.snapshot().copy(isDemo = false)
+        val target = base.animals.first { it.category.section == InventoryCategory.FEMALES && it.situation == AnimalSituation.ACTIVE }
+        val badges = MutableStateFlow(mapOf(target.id to SyncBadge(SyncState.PENDING)))
+        var loads = 0
+        lateinit var model: InventoryViewModel
+        compose.runOnUiThread {
+            model = InventoryViewModel({ loads++; base.copy(syncBadges = badges.value) }, SavedStateHandle(), { badges })
+            store.put("inventory", model)
+        }
+        compose.setContent { AreteTheme { InventoryScreen(onHome = {}, viewModel = model) } }
+        compose.waitUntil(10_000) { !model.state.value.isLoading }
+        val tag = "sync-${target.id}"
+        reveal(tag)
+        compose.onNodeWithTag(tag).assertIsDisplayed().assertTextEquals("⏳ Pendiente de sincronizar")
+
+        badges.value = mapOf(target.id to SyncBadge(SyncState.SYNCED))
+        compose.waitUntil(5_000) { model.state.value.syncBadges[target.id]?.state == SyncState.SYNCED }
+        compose.onNodeWithTag(tag).assertTextEquals("✓ Sincronizado")
+
+        badges.value = mapOf(target.id to SyncBadge(SyncState.REJECTED, "El folio ya está en uso"))
+        compose.waitUntil(5_000) { model.state.value.syncBadges[target.id]?.state == SyncState.REJECTED }
+        compose.onNodeWithTag(tag).assertTextEquals("⚠ No se pudo enviar: El folio ya está en uso")
+        // El registro rechazado sigue en la lista y no hubo recarga.
+        compose.onNodeWithTag("animal-${target.id}").assertExists()
+        assertEquals(1, loads)
     }
 }

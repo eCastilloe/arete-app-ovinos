@@ -11,7 +11,7 @@ import com.arete.app.data.local.entity.RanchSnapshotEntity
 
 @Database(
     entities = [PendingOperationEntity::class, RanchSnapshotEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +26,13 @@ abstract class AppDatabase : RoomDatabase() {
                     `userId` TEXT NOT NULL, `ranchId` TEXT NOT NULL, `ranchName` TEXT NOT NULL,
                     `canEdit` INTEGER NOT NULL, `breedsJson` TEXT NOT NULL, `animalsJson` TEXT NOT NULL,
                     `savedAt` INTEGER NOT NULL, PRIMARY KEY(`userId`, `ranchId`))""")
+            }
+        }
+
+        /** v4 agrega cuándo respondió el servidor a cada operación; las filas existentes quedan en null. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `pending_operations` ADD COLUMN `resolvedAt` INTEGER")
             }
         }
     }
