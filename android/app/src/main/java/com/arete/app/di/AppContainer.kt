@@ -58,6 +58,9 @@ import com.arete.app.data.repository.OfflineRanchSource
 import com.arete.app.data.repository.RanchScope
 import com.arete.app.data.repository.RemoteWeighingRepository
 import com.arete.app.data.repository.WeighingRepository
+import com.arete.app.data.repository.RemoteWeaningRepository
+import com.arete.app.data.repository.WeaningRepository
+import com.arete.app.data.remote.WeaningApiService
 import com.arete.app.data.remote.WeighingApiService
 import com.arete.app.data.repository.RanchSnapshotRepository
 import com.arete.app.data.repository.editorContext
@@ -209,6 +212,13 @@ class AppContainer(private val context: Context) {
         return RemoteWeighingRepository(detailRepository(scope),
             scopedWeights(scope, { tokenStorage.getSession()?.isDemo == true }, RemoteAnimalWeightsRepository(animalApiService)),
             weighingApiService, offlineQueue, tokenStorage::getSession, beforeWrite = { scope.check() })
+    }
+    // HU-35: confirmar destete desde la ficha de la cría; mismas reglas de rancho activo y cola que el pesaje.
+    private val weaningApiService = createService(authenticatedClient, WeaningApiService::class.java)
+    val weaningRepository get(): WeaningRepository {
+        val scope = activeRanch.scope()
+        return RemoteWeaningRepository(detailRepository(scope), weaningApiService, offlineQueue,
+            tokenStorage::getSession, beforeWrite = { scope.check() })
     }
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.

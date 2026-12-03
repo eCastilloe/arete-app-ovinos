@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import com.arete.app.ui.screens.animal.AnimalEditorScreen
 import com.arete.app.ui.screens.animal.AnimalDischargeScreen
 import com.arete.app.ui.screens.animal.AnimalWeighingScreen
+import com.arete.app.ui.screens.animal.AnimalWeaningScreen
+import com.arete.app.data.repository.WeaningResult
 import com.arete.app.data.repository.WeighingResult
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
@@ -102,6 +104,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onGenealogy = { id -> navController.navigate(AppRoutes.genealogy(id)) },
                 onBirth = { id -> navController.navigate(AppRoutes.birthWizard(id)) },
                 onWeigh = { id -> entry.savedStateHandle["weighingNotice"] = null; navController.navigate(AppRoutes.animalWeighing(id)) },
+                onWean = { id -> entry.savedStateHandle["weighingNotice"] = null; navController.navigate(AppRoutes.animalWeaning(id)) },
                 notice = weighingNotice, refreshKey = refresh, backLabel = backLabel)
         }
         // HU-34: al guardar regresa a la ficha, la recarga y avisa si el pesaje quedó en el celular.
@@ -111,6 +114,21 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 navController.previousBackStackEntry?.savedStateHandle?.let { detail ->
                     detail["weighingNotice"] = if (result == WeighingResult.SAVED_OFFLINE)
                         "Pesaje guardado en el celular; se enviará cuando haya señal." else "Pesaje guardado."
+                    detail["detailRefresh"] = System.nanoTime()
+                }
+                navController.popBackStack()
+            })
+        }
+        // HU-35: al confirmar regresa a la ficha, la recarga y avisa el resultado (o si quedó en el celular).
+        composable(AppRoutes.ANIMAL_WEANING,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
+            AnimalWeaningScreen(onBack = { navController.popBackStack() }, onSaved = { result ->
+                navController.previousBackStackEntry?.savedStateHandle?.let { detail ->
+                    detail["weighingNotice"] = when (result) {
+                        WeaningResult.SAVED_OFFLINE -> "Destete guardado en el celular; se enviará cuando haya señal."
+                        WeaningResult.SENT_MOTHER_MAINTENANCE -> "Destete confirmado. La madre pasó a Mantenimiento."
+                        WeaningResult.SENT -> "Destete confirmado."
+                    }
                     detail["detailRefresh"] = System.nanoTime()
                 }
                 navController.popBackStack()
