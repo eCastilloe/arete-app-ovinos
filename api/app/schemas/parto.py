@@ -109,6 +109,8 @@ class PartoResumen(BaseModel):
     crias_vivas: int
     estado: str
     alta_extemporanea: bool
+    # HU-44: la app guardó el parto sin señal y la foto aún no se sube o su subida falló.
+    foto_pendiente: bool = False
 
 
 class PartoSalida(PartoResumen):
