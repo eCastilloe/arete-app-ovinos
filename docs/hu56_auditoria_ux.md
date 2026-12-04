@@ -1,11 +1,12 @@
 # HU-56 · Pulido de UX para campo — auditoría
 
-Auditoría estática del código de la app (sin compilar ni medir en dispositivo).
+Auditoría estática del código de la app. El cambio se compiló (debug, release y pruebas de dispositivo) y pasan las pruebas unitarias; falta correr las de dispositivo y medir en un Android de gama baja.
 
 ## Botones ≥56 dp (CA-N04.1)
 - `AreteButton` y `AreteSecondaryButton` usan `MinTouchHeight = 56.dp`.
-- Se revisaron todos los `Button`, `OutlinedButton`, `TextButton`, `clickable`, casillas y radios de `ui/`: todos tienen `heightIn(min = 56.dp)` o `MinTouchHeight`, o están dentro de una fila de ese alto (casillas y radios van en filas `toggleable`/`selectable` de ≥56 dp).
-- Sin cambios necesarios.
+- Se revisaron todos los `Button`, `OutlinedButton`, `TextButton`, `clickable`, casillas y radios de `ui/`: tienen `heightIn(min = 56.dp)` o `MinTouchHeight`, o están dentro de una fila de ese alto (casillas y radios van en filas `toggleable`/`selectable` de ≥56 dp).
+- Excepción corregida: la casilla "Fecha aproximada" del editor de animal solo se marcaba tocando el cuadro (48 dp) y su fila no tenía alto mínimo. Ahora toda la fila (≥56 dp, casilla y texto) la marca, como en la Sábana y el login. Prueba: `AnimalEditorScreenTest.approximateDateRowIsTallAndTheTextAlsoTogglesIt`.
+- Fuera de nuestro control: las casillas de día del calendario de Material (`DatePickerDialog`) miden 40 dp; sus botones Aceptar y Cancelar sí cumplen.
 
 ## Texto ≥16 sp (CA-N04.1)
 - `ui/theme/Type.kt`: el estilo más chico (`bodySmall`, `labelMedium`, `labelSmall`) es de 16 sp. No hay `fontSize` sueltos fuera del tema.
