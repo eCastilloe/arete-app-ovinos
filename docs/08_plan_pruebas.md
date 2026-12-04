@@ -1,7 +1,7 @@
 # 08 — Plan de pruebas y matriz de trazabilidad
 
 **HU-60** · Sprint 2 · E10 Calidad y documentación · Responsable: Max (Maximiliano Pérez Limón)
-Actualizado el 02/12/2026. Fuentes: [02_SRS.md](02_SRS.md) (v1.1), [04_product_backlog.md](04_product_backlog.md), `api/tests/`, `android/app/src/test` y `android/app/src/androidTest`.
+Actualizado el 03/12/2026. Fuentes: [02_SRS.md](02_SRS.md) (v1.1), [04_product_backlog.md](04_product_backlog.md), `api/tests/`, `android/app/src/test` y `android/app/src/androidTest`.
 
 ## 1. Objetivo
 
@@ -19,7 +19,7 @@ Demostrar que cada requisito **Must** y **Should** del SRS tiene al menos una hi
 
 | Nivel | Herramienta | Dónde corre | Quién |
 | --- | --- | --- | --- |
-| Unitarias y de API (backend) | `pytest` (`api/tests/`, 486 funciones) | GitHub Actions `pruebas-backend.yml` (PostgreSQL 17) en cada PR, y local contra la rama de desarrollo de Neon | Autor del PR |
+| Unitarias y de API (backend) | `pytest` (`api/tests/`) | GitHub Actions `pruebas-backend.yml` (PostgreSQL 17) en cada PR, y local contra la rama de desarrollo de Neon | Autor del PR |
 | Unitarias Android | JUnit + coroutines-test (`android/app/src/test`) | Android Studio o `./gradlew testDebugUnitTest` | Autor del PR |
 | Instrumentadas Android (UI) | Compose UI Test (`android/app/src/androidTest`) | Emulador o teléfono: `./gradlew connectedDebugAndroidTest` | Autor del PR / QA |
 | Manuales y de aceptación | Guías `docs/hu*_pruebas_locales.md`, `docs/hu*_validacion.md`, `docs/hu58_demo_y_cierre.md` | Emulador, nube de producción | QA (Max) + stakeholder |
@@ -30,7 +30,7 @@ Todavía **no hay CI para Android**: esas pruebas se corren a mano antes de fusi
 
 - **Backend:** Python 3.12, `pip install -r api/requirements-dev.txt`, variables en `api/.env` (nunca se suben al repo, CA-N02.4).
 - **BD:** PostgreSQL 17 en CI; rama de desarrollo de Neon en local. Datos semilla: `docs/06_datos_semilla.md` y `test_hu45_semilla*.py`.
-- **Android:** emulador API 34 (y uno de 2 GB de RAM para RNF-01), `LectorArete` simulado.
+- **Android:** emulador API 26 con 2 GB de RAM (el del DoD y el `minSdk` de la app; también sirve para RNF-01), `LectorArete` simulado.
 - **Indicadores:** dataset oficial de HU-46 (`docs/HU-46_caso_prueba_indicadores.xlsx`, 13 hembras / 16 crías).
 - **Zona horaria:** America/Mexico_City (hora de Jalisco), usada por alertas y Sábana.
 
@@ -56,26 +56,26 @@ Cada caso **CP-xx.y** prueba el criterio **CA-xx.y** del SRS. El detalle de cada
 | RF-04 | Permisos de encargados (cuentas rama) y aislamiento por rancho | Must | HU-10, HU-11, HU-12, HU-48 | CP-04.1 … CP-04.4 | 4/4 | ✅ Cubierto |
 | RF-05 | Ficha individual del animal | Must | HU-17, HU-19, HU-20 | CP-05.1 … CP-05.5 | 5/5 | ✅ Cubierto |
 | RF-16 | Inventario por apartados | Must | HU-17, HU-18 | CP-16.1 … CP-16.3 | 1/3 | ⏳ Parcial |
-| RF-17 | Bajas lógicas | Must | HU-21, HU-22 | CP-17.1 … CP-17.4 | 3/4 | ❌ Con huecos |
+| RF-17 | Bajas lógicas | Must | HU-21, HU-22, HU-50 | CP-17.1 … CP-17.4 | 4/4 | ✅ Cubierto |
 | RF-20 | Navegación genealógica (parcial) | Should | HU-23 | CP-20.1 … CP-20.3 | 1/3 | ⏳ Parcial |
 | RF-06 | Registro de partos con foto y candado de 30 días | Must | HU-05, HU-24, HU-25, HU-26, HU-27, HU-44 | CP-06.1 … CP-06.6 | 6/6 | ✅ Cubierto |
 | RF-07 | Alta extemporánea y corrección de partos por la Asociación | Must | HU-27, HU-28, HU-29, HU-30 | CP-07.1 … CP-07.4 | 4/4 | ✅ Cubierto |
 | RF-19 | Auditoría de correcciones | Must | HU-31, HU-32 | CP-19.1 … CP-19.3 | 3/3 | ✅ Cubierto |
 | RF-08 | Registro de pesajes y destete | Must | HU-33, HU-34, HU-35 | CP-08.1 … CP-08.4 | 4/4 | ✅ Cubierto |
 | RF-15 | Cálculos derivados: edad, GDP y circunferencia testicular | Must | HU-20, HU-34, HU-36 | CP-15.1 … CP-15.3 | 2/3 | ⏳ Parcial |
-| RF-11 | Alerta de destete | Should | HU-35, HU-39 | CP-11.1 … CP-11.4 | 0/4 | ❌ Con huecos |
+| RF-11 | Alerta de destete | Should | HU-35, HU-39 | CP-11.1 … CP-11.4 | 0/4 | ⏳ Parcial |
 | RF-21 | Eventos reproductivos y alerta de parto próximo | Should | HU-32, HU-37, HU-38, HU-39, HU-40 | CP-21.1 … CP-21.6 | 3/6 | ⏳ Parcial |
-| RF-10 | Indicadores productivos esenciales (parcial) | Should | HU-45, HU-46, HU-50, HU-51 | CP-10.1 … CP-10.4 | 0/4 | ❌ Con huecos |
+| RF-10 | Indicadores productivos esenciales (parcial) | Should | HU-45, HU-46, HU-50, HU-51 | CP-10.1 … CP-10.4 | 2/4 | ⏳ Parcial |
 | RF-13 | Exportación de la Sábana (.xlsx) | Must | HU-45, HU-47, HU-48, HU-49 | CP-13.1 … CP-13.5 | 5/5 | ✅ Cubierto |
-| RF-14 | Captura offline con sincronización idempotente | Should | HU-41, HU-42, HU-43, HU-44 | CP-14.1 … CP-14.5 | 3/5 | ⏳ Parcial |
+| RF-14 | Captura offline con sincronización idempotente | Should | HU-41, HU-42, HU-43, HU-44 | CP-14.1 … CP-14.5 | 2/5 | ⏳ Parcial |
 | RNF-01 | Rendimiento en Android de gama media/baja | Must | HU-04, HU-18, HU-25, HU-56 | CP-N01.1 … CP-N01.3 | 0/3 | ❌ Con huecos |
-| RNF-02 | Seguridad y aislamiento | Must | HU-03, HU-05, HU-10, HU-15 | CP-N02.1 … CP-N02.4 | 3/4 | ❌ Con huecos |
+| RNF-02 | Seguridad y aislamiento | Must | HU-03, HU-05, HU-10, HU-15 | CP-N02.1 … CP-N02.4 | 4/4 | ✅ Cubierto |
 | RNF-03 | Mantenibilidad y escalabilidad | Must | HU-01, HU-03, HU-04, HU-06, HU-53, HU-55 | CP-N03.1 … CP-N03.4 | 3/4 | ⏳ Parcial |
 | RNF-04 | Usabilidad en campo | Must | HU-04, HU-08, HU-25, HU-34, HU-51, HU-56, HU-57 | CP-N04.1 … CP-N04.4 | 0/4 | ❌ Con huecos |
 | RNF-05 | Despliegue en la nube a costo cero | Must | HU-02, HU-03, HU-56, HU-58 | CP-N05.1 … CP-N05.3 | 1/3 | ⏳ Parcial |
 | RNF-06 | Integridad y trazabilidad de datos | Must | HU-02, HU-06, HU-55, HU-58 | CP-N06.1 … CP-N06.3 | 2/3 | ⏳ Parcial |
 
-**Resumen (94 casos):** ✅ 62 pasaron o están validados · ⏳ 18 automatizados en Android sin corrida registrada · ⏳ 5 pendientes de la demo o del asesor · ❌ 9 sin prueba todavía.
+**Resumen (94 casos, al 03/12/2026):** ✅ 65 pasaron o están validados · ⏳ 20 automatizados en Android sin corrida registrada · ⏳ 6 pendientes de la demo, del asesor, de la decisión D-05 o de medir en dispositivo · ❌ 3 sin prueba todavía.
 
 **Criterio 1 de HU-60:** los 24 requisitos Must/Should tienen al menos una historia y al menos un caso de prueba. Los huecos de abajo son casos **diseñados** pero aún no ejecutados.
 
@@ -90,6 +90,8 @@ Cada caso **CP-xx.y** prueba el criterio **CA-xx.y** del SRS. El detalle de cada
 ## 7. Casos de prueba
 
 Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; **Resultado esperado** = el "Entonces". La columna *Prueba* dice qué archivo lo automatiza (`archivo::función`) o qué guía manual se sigue.
+
+En los casos **Auto API + Auto Android**, ✅ *Pasó* se refiere a la parte de API (corre en CI). La parte Android se corre en HU-61 junto con los demás ⏳ *Correr en Android*.
 
 ### RF-01 — Autenticación segura
 
@@ -150,7 +152,7 @@ Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; 
 | **CP-17.1** | Dado un animal activo | Cuando se registra su baja por muerte con fecha y causa | Su situación cambia a "Muerto" y sale del inventario activo | Auto API | API: test_hu21_bajas::test_muerte_con_fecha_y_causa_es_valida; test_hu21_bajas::test_baja_por_muerte_cambia_la_situacion_y_sale_del_inventario | ✅ Pasó |
 | **CP-17.2** | Dado un animal dado de baja | Cuando se busca en la BD | El registro sigue existiendo con su historial completo | Auto API | API: test_hu21_bajas::test_el_animal_dado_de_baja_conserva_todo_su_historial | ✅ Pasó |
 | **CP-17.3** | Dado cualquier rol | Cuando intenta borrar un animal por la API (DELETE) | La operación no existe o responde 405/403 | Auto API | API: test_hu15_autorizacion::test_delete_de_animal_no_existe; test_hu17_animales::test_no_existe_delete; test_hu21_bajas::test_delete_del_animal_responde_405_y_no_lo_borra (+1) | ✅ Pasó |
-| **CP-17.4** | Dada una cría muerta antes del destete | Cuando se calculan los indicadores | Cuenta en la mortalidad nacimiento–destete (RF-10) | Manual | Manual: Depende de HU-50: la fórmula está en el dataset de HU-46 | ❌ Sin prueba |
+| **CP-17.4** | Dada una cría muerta antes del destete | Cuando se calculan los indicadores | Cuenta en la mortalidad nacimiento–destete (RF-10) | Auto API | API: test_hu50_indicadores::test_ca_17_4_una_cria_muerta_antes_del_destete_cuenta_en_la_mortalidad; test_hu50_indicadores::test_caso_ca_10_1_de_punta_a_punta_y_cria_muerta_antes_del_destete | ✅ Pasó |
 
 ### RF-20 — Navegación genealógica (parcial)
 
@@ -212,7 +214,7 @@ Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; 
 | **CP-11.1** | Dada una cría lactante que cumple 75 días hoy | Cuando corre la tarea diaria de alertas | El dispositivo muestra una notificación "Destete pendiente: folio X" aun sin internet | Auto Android | Android: test/AlertRulesTest | ⏳ Correr en Android |
 | **CP-11.2** | Dado un rancho configurado a 60 días | Cuando una cría cumple 60 días | Se genera la alerta en ese momento | Auto Android | Android: test/AlertRulesTest; test/RemoteAlertDataSourceTest | ⏳ Correr en Android |
 | **CP-11.3** | Dada una cría ya destetada o dada de baja | Cuando corre la tarea | No se genera la alerta | Auto Android | Android: test/AlertRulesTest; test/AlertRunnerTest | ⏳ Correr en Android |
-| **CP-11.4** | Dada la notificación | Cuando el usuario la toca | Se abre la pantalla de confirmar destete de esa cría | Manual | Manual: Sin prueba: tocar la notificación debe abrir "Confirmar destete" | ❌ Sin prueba |
+| **CP-11.4** | Dada la notificación | Cuando el usuario la toca | Se abre la pantalla de confirmar destete de esa cría | Auto Android | Android: androidTest/NotificationSessionNavigationTest · savedRealNotificationRequiresLoginThenOpensItsLambAndBackStack; androidTest/WeaningNotificationIntentTest · notificationCarriesLambAndRanchForColdAndWarmActivity; test/WeaningNotificationTargetTest · notificationsNeverChooseAnotherRanch | ⏳ Correr en Android |
 
 ### RF-21 — Eventos reproductivos y alerta de parto próximo
 
@@ -229,10 +231,10 @@ Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; 
 
 | Caso | Datos de prueba | Pasos | Resultado esperado | Tipo | Prueba | Resultado |
 | --- | --- | --- | --- | --- | --- | --- |
-| **CP-10.1** | Dado un caso de prueba con 10 hembras expuestas, 9 preñadas, 8 paridas y 12 crías nacidas | Cuando se calculan los indicadores | Muestran 90.0 % de preñez, 88.9 % de partos y 1.50 de prolificidad | Manual | Manual: docs/hu46_caso_prueba_indicadores.md — el cálculo en la app depende de HU-50 | ⏳ Pendiente |
-| **CP-10.2** | Dado el caso de prueba acordado con el Mtro. Meléndez | Cuando se comparan los resultados con su Excel | Coinciden con una tolerancia de ±0.1 (criterio de éxito 5) | Manual | Manual: docs/hu46_caso_prueba_indicadores.md — falta la validación del Mtro. Meléndez | ⏳ Pendiente |
-| **CP-10.3** | Dado un periodo sin hembras expuestas | Cuando se calcula | El indicador muestra "Sin datos" y no un error ni una división entre cero | Manual | Manual: Depende de HU-50 (rama abierta, sin fusionar) | ❌ Sin prueba |
-| **CP-10.4** | Dado un rancho con 4 % de mortalidad | Cuando se ve el tablero | El valor aparece resaltado con icono y texto de alerta | Manual | Manual: Depende de HU-51 (rama abierta, sin fusionar) | ❌ Sin prueba |
+| **CP-10.1** | Dado un caso de prueba con 10 hembras expuestas, 9 preñadas, 8 paridas y 12 crías nacidas | Cuando se calculan los indicadores | Muestran 90.0 % de preñez, 88.9 % de partos y 1.50 de prolificidad | Auto API | API: test_hu50_indicadores::test_ca_10_1_diez_expuestas_nueve_prenadas_ocho_paridas_y_doce_crias; test_hu50_indicadores::test_caso_ca_10_1_de_punta_a_punta_y_cria_muerta_antes_del_destete | ✅ Pasó |
+| **CP-10.2** | Dado el caso de prueba acordado con el Mtro. Meléndez | Cuando se comparan los resultados con su Excel | Coinciden con una tolerancia de ±0.1 (criterio de éxito 5) | Auto API + Manual | API: test_hu50_indicadores::test_ca_10_2_caso_oficial_hu46 (84.6 %, 90.9 %, 1.60, 18.8 %, 17.3 kg)<br>Manual: docs/hu46_caso_prueba_indicadores.md — falta la validación del Mtro. Meléndez (D-09) | ⏳ Pendiente |
+| **CP-10.3** | Dado un periodo sin hembras expuestas | Cuando se calcula | El indicador muestra "Sin datos" y no un error ni una división entre cero | Auto API | API: test_hu50_indicadores::test_ca_10_3_periodo_sin_expuestas_es_sin_datos_y_no_divide_entre_cero; test_hu50_indicadores::test_un_periodo_sin_hembras_expuestas_da_sin_datos | ✅ Pasó |
+| **CP-10.4** | Dado un rancho con 4 % de mortalidad | Cuando se ve el tablero | El valor aparece resaltado con icono y texto de alerta | Auto Android | Android: test/IndicatorsTest · fourPercentMortalityIsHighlightedAsAlert; test/IndicatorsTest · theAlertUsesTheUnroundedProportion | ⏳ Correr en Android |
 
 ### RF-13 — Exportación de la Sábana (.xlsx)
 
@@ -251,8 +253,8 @@ Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; 
 | **CP-14.1** | Dado un dispositivo sin conexión | Cuando el Encargado registra 3 pesajes | Se guardan localmente, se ven en las fichas y muestran el icono "Pendiente de sincronizar" | Auto Android | Android: test/RanchSnapshotTest; test/OfflineAnimalEditorTest | ⏳ Correr en Android |
 | **CP-14.2** | Dadas operaciones pendientes | Cuando vuelve la conexión | Se envían automáticamente y el icono cambia a "Sincronizado" sin acción del usuario | Auto Android | Android: test/SyncProcessorTest · sendsContractFieldsInCaptureOrderAndMarksApplied | ⏳ Correr en Android |
 | **CP-14.3** | Dada una operación con UUID ya procesado | Cuando se reenvía por un reintento | El servidor responde con éxito sin crear un registro duplicado | Auto API + Manual | API: test_hu41_sync::test_reenviar_el_mismo_lote_no_duplica<br>Manual: docs/hu41_sync_api.md | ✅ Pasó |
-| **CP-14.4** | Dado un parto capturado offline con fecha de octubre que llega al servidor en noviembre | Cuando se sincroniza | El servidor lo rechaza por RN-03, la app lo marca como "Rechazado: requiere alta por la Asociación" y conserva la foto y los datos localmente **[A VALIDAR]** D-04 | Auto API + Manual | API: test_hu41_sync::test_parto_de_mes_cerrado_fuera_de_gracia_se_rechaza_con_ov002<br>Manual: docs/hu41_sync_api.md | ✅ Pasó |
-| **CP-14.5** | Dado un conflicto entre dos ediciones del mismo dato no bloqueado | Cuando se sincronizan | Prevalece la última modificación recibida por el servidor y queda registro de la versión descartada **[A VALIDAR]** D-05 | Auto API + Manual | API: test_hu41_sync::test_edicion_con_version_vieja_es_conflicto<br>Manual: Desviación aprobada D-05: el servidor marca conflicto (control optimista) en vez de "gana la última" | ✅ Pasó |
+| **CP-14.4** | Dado un parto capturado offline con fecha de octubre que llega al servidor en noviembre | Cuando se sincroniza | El servidor lo rechaza por RN-03, la app lo marca como "Rechazado: requiere alta por la Asociación" y conserva la foto y los datos localmente **[A VALIDAR]** D-04 | Auto API + Auto Android + Manual | API: test_hu41_sync::test_parto_de_mes_cerrado_fuera_de_gracia_se_rechaza_con_ov002<br>Android: test/RanchSnapshotTest · rejectedCreateKeepsItsDataAndRejectedEditDoesNot<br>Manual: docs/hu41_sync_api.md | ✅ Pasó |
+| **CP-14.5** | Dado un conflicto entre dos ediciones del mismo dato no bloqueado | Cuando se sincronizan | Prevalece la última modificación recibida por el servidor y queda registro de la versión descartada **[A VALIDAR]** D-05 | Auto API + Manual | API: test_hu41_sync::test_edicion_con_version_vieja_es_conflicto<br>Manual: D-05 sigue **[A VALIDAR]** en el SRS. Lo implementado es control optimista: el servidor marca conflicto y conserva su versión (supuesto de docs/hu41_sync_api.md), no "gana la última" | ⏳ Pendiente |
 
 ### RNF-01 — Rendimiento en Android de gama media/baja
 
@@ -267,7 +269,7 @@ Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; 
 | Caso | Datos de prueba | Pasos | Resultado esperado | Tipo | Prueba | Resultado |
 | --- | --- | --- | --- | --- | --- | --- |
 | **CP-N02.1** | Dada la batería de pruebas de autorización | Cuando se ejecuta contra todos los endpoints con un usuario de otro rancho | El 100 % responde 403/404 (criterio de éxito 3) | Auto API + Manual | API: test_hu15_autorizacion::test_ataque<br>Manual: docs/hu15_autorizacion.md | ✅ Pasó |
-| **CP-N02.2** | Dada una petición HTTP sin TLS | Cuando llega al backend | Se redirige a HTTPS o se rechaza | Manual | Manual: Revisión manual: `curl -I http://<api>.onrender.com/salud` debe responder 301/308 a HTTPS | ❌ Sin prueba |
+| **CP-N02.2** | Dada una petición HTTP sin TLS | Cuando llega al backend | Se redirige a HTTPS o se rechaza | Manual | Manual: Revisión 3-dic: `curl -I http://arete-api-90hx.onrender.com/salud` responde `301 Moved Permanently` con `Location: https://arete-api-90hx.onrender.com/salud` | ✅ Validado |
 | **CP-N02.3** | Dada la URL de una foto de evidencia | Cuando se accede sin token válido o desde otro rancho | Se deniega el acceso | Auto API | API: test_hu05_fotos::test_foto_de_otro_rancho_da_404 | ✅ Pasó |
 | **CP-N02.4** | Dado el repositorio | Cuando se revisa | No contiene secretos (cadenas de conexión, llaves JWT); se cargan desde variables de entorno | Manual | Manual: Revisión 2-dic: `git grep` sin secretos reales; `.env` en .gitignore (solo una llave falsa de prueba) | ✅ Validado |
 
@@ -284,8 +286,8 @@ Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; 
 
 | Caso | Datos de prueba | Pasos | Resultado esperado | Tipo | Prueba | Resultado |
 | --- | --- | --- | --- | --- | --- | --- |
-| **CP-N04.1** | Dada cualquier pantalla de captura | Cuando se mide | Los botones principales tienen al menos 56 dp de alto y el texto base es de al menos 16 sp | Manual | Manual: Medir botones (≥ 56 dp) y texto (≥ 16 sp) con Layout Inspector | ❌ Sin prueba |
-| **CP-N04.2** | Dada la pantalla principal | Cuando un usuario registra un pesaje de un animal ya identificado | Lo completa en ≤ 3 toques más la captura del número | Manual | Manual: Contar toques al registrar un pesaje (HU-34, rama abierta) | ❌ Sin prueba |
+| **CP-N04.1** | Dada cualquier pantalla de captura | Cuando se mide | Los botones principales tienen al menos 56 dp de alto y el texto base es de al menos 16 sp | Auto Android + Manual | Android: androidTest/AnimalEditorScreenTest · approximateDateRowIsTallAndTheTextAlsoTogglesIt<br>Manual: auditoría de código en docs/hu56_auditoria_ux.md; falta medir con Layout Inspector | ⏳ Pendiente |
+| **CP-N04.2** | Dada la pantalla principal | Cuando un usuario registra un pesaje de un animal ya identificado | Lo completa en ≤ 3 toques más la captura del número | Manual | Manual: HU-34 ya está en main; falta contar los toques al registrar un pesaje desde la ficha | ❌ Sin prueba |
 | **CP-N04.3** | Dado el código de color rosa/azul | Cuando se usa | Siempre va acompañado de texto o icono (accesible para daltonismo) | Auto Android | Android: androidTest/BirthWizardScreenTest; androidTest/AnimalDetailScreenTest | ⏳ Correr en Android |
 | **CP-N04.4** | Dada una prueba con al menos un stakeholder de dominio | Cuando registra un parto completo sin ayuda | Lo califica como "usable en campo" (criterio de éxito 6) | Manual | Manual: Prueba de usabilidad con un stakeholder (registrar un parto sin ayuda) | ❌ Sin prueba |
 
@@ -309,10 +311,9 @@ Formato: **Datos de prueba** = el "Dado" del criterio; **Pasos** = el "Cuando"; 
 
 | Caso | Hueco | Acción | Dueño |
 | --- | --- | --- | --- |
-| CP-10.1 … CP-10.4, CP-17.4 | Los indicadores dependen de HU-50/HU-51 (sin fusionar) y de que el Mtro. Meléndez valide el Excel de HU-46 | Correr el dataset de HU-46 cuando se fusione HU-50 | Equipo de HU-50 / Max |
-| CP-11.4 | Tocar la notificación debe abrir "Confirmar destete": sin prueba | Agregar prueba instrumentada o validar a mano | Equipo Android |
-| CP-N01.1, CP-N04.1, CP-N04.2, CP-N04.4 | Medidas de rendimiento y usabilidad solo se pueden hacer a mano | Ejecutar en HU-61 con emulador de 2 GB y un stakeholder | Max (QA) |
-| CP-N02.2 | Falta comprobar que HTTP redirige a HTTPS | `curl -I http://…/salud` contra producción | Max (QA) |
+| CP-10.2 | HU-50 ya reproduce el caso de HU-46 (`test_ca_10_2_caso_oficial_hu46`); falta que el Mtro. Meléndez valide las fórmulas (D-09) | Llevar el caso de HU-46 al asesor y registrar D-09 | Max / equipo de HU-46 |
+| CP-14.5 | D-05 sigue [A VALIDAR] en el SRS; lo implementado (conflicto con control optimista) no es lo que dice CA-14.5 | Decidir D-05 y actualizar CA-14.5 en el SRS | Equipo / docentes |
+| CP-N01.1, CP-N04.1, CP-N04.2, CP-N04.4 | Medidas de rendimiento y usabilidad solo se pueden hacer a mano (HU-56 dejó la auditoría de código; falta medir) | Ejecutar en HU-61 con emulador API 26 / 2 GB y un stakeholder | Max (QA) |
 | CP-N05.1, CP-N05.2, CP-N06.3 | Ensayo de la demo, facturación $0 y respaldo de la víspera | Seguir `docs/hu58_demo_y_cierre.md` | Equipo HU-58 |
 | Todas las ⏳ Android | No hay CI de Android | Correr `testDebugUnitTest` y `connectedDebugAndroidTest` y guardar el log en HU-61 | Max (QA) |
 
