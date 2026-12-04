@@ -70,3 +70,26 @@ def test_no_production_preview_routes_are_mounted():
     # app.routes solo ve las rutas montadas directo; las de routers incluidos salen en OpenAPI.
     assert not any(getattr(route, "path", "").startswith("/preview") for route in production.routes)
     assert not any(path.startswith("/preview") for path in production.openapi()["paths"])
+
+
+def test_empty_agenda_distinguishes_both_sections():
+    html = client.get("/preview/expected?scenario=empty").text
+    assert "No hay partos esperados para estas fechas" in html
+    assert "No hay partos vencidos sin registrar" in html
+
+
+def test_overdue_folio_is_escaped_like_weekly_folio():
+    import asyncio
+    from datetime import date
+    from app.panel.hu32 import PanelReader
+    from tests.test_hu32_reader import Transport, expected_row
+
+    row = expected_row(1, "2026-11-20", "2026-11-28", "vencido_sin_parto")
+    row["folio"] = '<img src=x onerror=alert(1)>'
+    schedule = asyncio.run(PanelReader(Transport([row])).expected(ACTIVE, date(2026, 11, 29)))
+    html = templates.env.get_template("hu32/expected.html").render(
+        ranch=ACTIVE, error=None, schedule=schedule, preview=False,
+        url_for=lambda *args, **kwargs: "/panel/static/hu32/views.css",
+    )
+    assert '<img src=x' not in html and '&lt;img src=x' in html
+    assert "hu32-alert-overdue" in html

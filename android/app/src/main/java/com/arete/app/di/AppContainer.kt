@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package com.arete.app.di
 
 import android.content.Context
@@ -17,6 +19,9 @@ import com.arete.app.data.local.AppDatabase
 import com.arete.app.data.repository.TeamRepositoryFactory
 import com.arete.app.data.repository.RemoteTeamRepository
 import com.arete.app.data.remote.TeamApiService
+import com.arete.app.data.remote.IndicatorsApiService
+import com.arete.app.data.repository.IndicatorsRepository
+import com.arete.app.data.repository.RemoteIndicatorsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
@@ -54,8 +59,17 @@ import com.arete.app.data.remote.SyncApiService
 import com.arete.app.data.repository.OfflineAnimalEditorRepository
 import com.arete.app.data.repository.OfflineAnimalDetailRepository
 import com.arete.app.data.repository.OfflineInventoryRepository
+import com.arete.app.data.repository.LocalChangesDetailRepository
+import com.arete.app.data.repository.LocalChangesInventoryRepository
+import com.arete.app.data.model.SyncBadge
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import com.arete.app.data.repository.OfflineRanchSource
 import com.arete.app.data.repository.RanchScope
+import com.arete.app.data.repository.RemoteWeighingRepository
+import com.arete.app.data.repository.WeighingRepository
+import com.arete.app.data.remote.WeighingApiService
 import com.arete.app.data.repository.RanchSnapshotRepository
 import com.arete.app.data.repository.editorContext
 import com.arete.app.data.remote.SnapshotApiService
@@ -110,7 +124,7 @@ class AppContainer(private val context: Context) {
         AppDatabase::class.java,
         "arete.db"
     )
-        .addMigrations(AppDatabase.MIGRATION_2_3)
+        .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
         // Solo la versión 1 (antes de la cola offline) se puede borrar: no tenía capturas.
         // De la 2 en adelante cada cambio necesita su Migration; si falta, la app falla
         // al abrir en lugar de borrar en silencio lo que el usuario no ha subido.
@@ -161,9 +175,19 @@ class AppContainer(private val context: Context) {
         { tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId }, ranchSnapshots)
     // HU-14 limita la consulta al rancho activo; HU-12 aplica los permisos de ese mismo rancho.
     val inventoryRepository = PermissionInventoryRepository(scopedInventory(activeRanch) { scope ->
-        OfflineInventoryRepository(InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches),
-            offlineSource(scope))
+        // HU-43: con o sin señal, el inventario muestra el estado de lo capturado en este celular.
+        LocalChangesInventoryRepository(
+            OfflineInventoryRepository(InventoryRepositoryFactory.create(context, tokenStorage, apiService, scope::ranches),
+                offlineSource(scope)),
+            ranchSnapshots, ::currentUserId)
     }, teamRepository)
+
+    private suspend fun currentUserId() = tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId
+
+    /** HU-43: estado de lo capturado en el rancho; cambia solo al encolar, sincronizar o rechazarse. */
+    fun observeSyncBadges(ranchId: String): Flow<Map<String, SyncBadge>> =
+        tokenStorage.sessionFlow.map { it?.takeUnless { session -> session.isDemo }?.userId }.distinctUntilChanged()
+            .flatMapLatest { user -> user?.let { ranchSnapshots.observeBadges(it, ranchId) } ?: flowOf(emptyMap()) }
     val animalPhotoStore = AnimalPhotoStore(context.applicationContext)
     val animalApiService = createService(authenticatedClient, AnimalApiService::class.java, AnimalApiService.converterFactory())
     // HU-42: buzón de salida y su envío a POST /sync/push.
@@ -185,12 +209,14 @@ class AppContainer(private val context: Context) {
             scopedEditor(scope, AnimalEditorRepositoryFactory.create(context, tokenStorage, remote)), teamRepository)
     }
     // La ficha también queda ligada a la visita: con otro rancho activo, su respuesta se descarta.
-    val animalDetailRepository get(): AnimalDetailRepository {
-        val scope = activeRanch.scope()
-        return scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
-            OfflineAnimalDetailRepository(RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find),
-                offlineSource(scope), animalPhotoStore::find)))
-    }
+    val animalDetailRepository get(): AnimalDetailRepository = detailRepository(activeRanch.scope())
+    // HU-43: la ficha encima los cambios locales; HU-34 reutiliza esta misma ficha para el pesaje.
+    private fun detailRepository(scope: RanchScope): AnimalDetailRepository =
+        scopedDetail(scope, AnimalDetailRepositoryFactory.create(context, tokenStorage,
+            LocalChangesDetailRepository(
+                OfflineAnimalDetailRepository(RemoteAnimalDetailRepository(animalApiService, scope::ranches, animalPhotoStore::find),
+                    offlineSource(scope), animalPhotoStore::find),
+                { scope.check().ranch }, ranchSnapshots, ::currentUserId, animalPhotoStore::find)))
     // HU-23: genealogía de solo lectura, ligada al rancho activo de la visita (HU-14).
     // La autorización sigue en el servidor; no requiere permiso de edición.
     private val genealogyApi = createService(authenticatedClient, GenealogyApiService::class.java)
@@ -202,6 +228,14 @@ class AppContainer(private val context: Context) {
     // HU-36: pesos y GDP de la ficha, con la misma regla de rancho activo que la ficha.
     val animalWeightsRepository get(): AnimalWeightsRepository = scopedWeights(activeRanch.scope(),
         { tokenStorage.getSession()?.isDemo == true }, RemoteAnimalWeightsRepository(animalApiService))
+    // HU-34: pesaje desde la ficha; en línea primero y, sin señal, en la cola (HU-42).
+    private val weighingApiService = createService(authenticatedClient, WeighingApiService::class.java)
+    val weighingRepository get(): WeighingRepository {
+        val scope = activeRanch.scope()
+        return RemoteWeighingRepository(detailRepository(scope),
+            scopedWeights(scope, { tokenStorage.getSession()?.isDemo == true }, RemoteAnimalWeightsRepository(animalApiService)),
+            weighingApiService, offlineQueue, tokenStorage::getSession, beforeWrite = { scope.check() })
+    }
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
     val animalDischargeRepository get(): AnimalDischargeRepository {
@@ -275,6 +309,14 @@ class AppContainer(private val context: Context) {
     val sabanaRepository = SabanaRepositoryFactory.create(tokenStorage,
         RemoteSabanaRepository(createService(authenticatedClient, SabanaApiService::class.java), currentSabanaContext))
     val sabanaFileStore = SabanaFileStore(context.applicationContext, currentSabanaContext)
+
+    // HU-51: los indicadores se leen del rancho de la visita; si el rancho cambia mientras responde, se descartan.
+    val indicatorsApiService = createService(authenticatedClient, IndicatorsApiService::class.java)
+    val indicatorsRepository get(): IndicatorsRepository {
+        val scope = activeRanch.scope()
+        val remote = RemoteIndicatorsRepository(indicatorsApiService, scope::ranches)
+        return IndicatorsRepository { from, to -> scope.check(); remote.load(from, to).also { scope.check() } }
+    }
     // HU-54 cambia solo esta línea por el lector NFC/QR real.
     val lectorArete: LectorArete = SimulatedLectorArete()
 

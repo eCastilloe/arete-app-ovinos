@@ -1,1 +1,1 @@
-"""Componentes del panel pendientes de montaje con HU-16."""
+"""Componentes del panel integrado con la sesión y el rancho activo de HU-16."""
