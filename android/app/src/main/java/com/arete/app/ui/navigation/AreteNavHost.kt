@@ -33,6 +33,8 @@ import androidx.navigation.navArgument
 import com.arete.app.ui.screens.animal.AnimalDetailScreen
 import com.arete.app.ui.screens.indicators.IndicatorsScreen
 import com.arete.app.ui.screens.birth.BirthWizardScreen
+import com.arete.app.ui.screens.breeding.BreedingScreen
+import com.arete.app.ui.screens.breeding.DiagnosisScreen
 import com.arete.app.ui.screens.birth.BirthDetailScreen
 import com.arete.app.ui.screens.team.TeamScreen
 import com.arete.app.ui.screens.home.HomeScreen
@@ -67,11 +69,16 @@ fun AreteNavHost(isLoggedIn: Boolean?, weaningTarget: WeaningNotificationTarget?
                 onTeam = { navController.navigate(AppRoutes.TEAM) { launchSingleTop = true } },
                 onInventory = { navController.navigate(AppRoutes.INVENTORY) { launchSingleTop = true } },
                 onIndicators = { navController.navigate(AppRoutes.INDICATORS) { launchSingleTop = true } },
-                onExport = { navController.navigate(AppRoutes.SABANA) { launchSingleTop = true } }
+                onExport = { navController.navigate(AppRoutes.SABANA) { launchSingleTop = true } },
+                onBreeding = { navController.navigate(AppRoutes.BREEDING) { launchSingleTop = true } },
+                onDiagnosis = { navController.navigate(AppRoutes.DIAGNOSIS) { launchSingleTop = true } }
             )
         }
         // HU-49: generar, guardar y compartir la Sábana del rancho activo.
         composable(AppRoutes.SABANA) { SabanaDestination(onBack = { navController.popBackStack() }) }
+        // HU-38: empadre de una o varias hembras y diagnóstico de preñez.
+        composable(AppRoutes.BREEDING) { BreedingScreen(onExit = { navController.popBackStack() }) }
+        composable(AppRoutes.DIAGNOSIS) { DiagnosisScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.INDICATORS) { IndicatorsScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.TEAM) { TeamScreen(onBack = { navController.popBackStack() }) }
         composable(AppRoutes.INVENTORY) { entry ->

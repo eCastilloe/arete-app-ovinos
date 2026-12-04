@@ -120,7 +120,7 @@ def listar_empadres(rancho_id: UUID, conn: DbUsuario,
     return conn.execute(
         text(EVENTO_SQL + """ AND e.rancho_id = :r
                AND (CAST(:h AS uuid) IS NULL OR e.hembra_id = CAST(:h AS uuid))
-             ORDER BY e.fecha_inicio DESC, e.creado_en DESC LIMIT :limite OFFSET :salto"""),
+             ORDER BY e.fecha_inicio DESC, e.creado_en DESC, e.id LIMIT :limite OFFSET :salto"""),
         {"r": rancho_id, "h": hembra_id, "limite": tamano, "salto": (pagina - 1) * tamano},
     ).mappings().all()
 

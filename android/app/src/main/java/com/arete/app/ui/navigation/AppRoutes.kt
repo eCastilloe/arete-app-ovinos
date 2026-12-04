@@ -6,6 +6,9 @@ object AppRoutes {
     const val HOME = "home"
     const val INVENTORY = "inventory"
     const val SABANA = "sabana"
+    // Empadre y diagnóstico de preñez (HU-38).
+    const val BREEDING = "empadre"
+    const val DIAGNOSIS = "diagnostico-prenez"
     // HU-51: tablero de indicadores del rancho activo.
     const val INDICATORS = "indicators"
     // Ficha del animal (HU-20). La usan el inventario y "Leer arete" (HU-53).
