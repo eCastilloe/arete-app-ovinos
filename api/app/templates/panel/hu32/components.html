@@ -58,3 +58,30 @@
   <span>♀ Hembra</span>
 </span>
 {%- endmacro %}
+
+{% macro expected_table(rows, identifier, label) -%}
+<p class="hu32-scroll-help" id="{{ identifier }}-help">En pantallas pequeñas, desliza la tabla para consultar todas las columnas.</p>
+<div class="hu32-table-scroll" role="region" aria-label="{{ label }}" aria-describedby="{{ identifier }}-help" tabindex="0">
+  <table class="hu32-schedule" aria-label="{{ label }}">
+    <thead>
+      <tr>
+        <th scope="col">Hembra</th>
+        <th scope="col">Fecha probable de parto</th>
+        <th scope="col">Método</th>
+        <th scope="col">Seguimiento</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      {% set alert_class = row.alert_class if row.alert_class in ['upcoming', 'window', 'overdue', 'scheduled', 'unknown'] else 'unknown' %}
+      <tr>
+        <th scope="row">{{ female_tag(row.folio) }}</th>
+        <td><span class="hu32-date-range">{{ row.start }}<span>al {{ row.end }}</span></span></td>
+        <td>{{ row.method_label }}</td>
+        <td><span class="hu32-alert hu32-alert-{{ alert_class }}">{{ row.alert_label }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}

@@ -185,4 +185,57 @@ class AnimalDetailScreenTest {
         assertEquals("a1", selected)
         compose.onNodeWithTag("edit-a1").assertDoesNotExist()
     }
+
+    /** HU-43: el aviso de la ficha dice el estado y, si se rechazó, el motivo y que lo capturado se conserva. */
+    @Test fun syncNoticeShowsStateAndRejectionReason() {
+        var value by mutableStateOf(detail().copy(syncBadge = SyncBadge(SyncState.PENDING)))
+        compose.setContent { AreteTheme { AnimalDetailContent(AnimalDetailState(false, value, onDate = day), {}, {}, {}, {}) } }
+        compose.onNodeWithTag("detail-sync").assertIsDisplayed()
+            .assertTextEquals("⏳ Pendiente de sincronizar: se guardó en el celular y se enviará solo cuando haya señal.")
+        compose.runOnIdle { value = value.copy(syncBadge = SyncBadge(SyncState.SYNCED)) }
+        compose.onNodeWithTag("detail-sync").assertTextEquals("✓ Sincronizado: el cambio ya está en el servidor.")
+        compose.runOnIdle { value = value.copy(syncBadge = SyncBadge(SyncState.REJECTED, "El folio ya está en uso")) }
+        compose.onNodeWithTag("detail-sync")
+            .assertTextEquals("⚠ No se pudo enviar: El folio ya está en uso. Lo capturado se conserva en este celular.")
+        compose.onNodeWithTag("detail-female").assertIsDisplayed()
+        compose.runOnIdle { value = value.copy(syncBadge = null) }
+        compose.onNodeWithTag("detail-sync").assertDoesNotExist()
+    }
+    // HU-34: "Pesar" solo con permiso de captura y en un animal activo y propio, fuera del modo demo.
+    private fun openWeigh(value: AnimalDetail, onWeigh: ((String) -> Unit)? = {}, notice: String? = null) {
+        compose.setContent { AreteTheme { AnimalDetailContent(AnimalDetailState(false, value, onDate = day), {}, {}, {}, {},
+            onWeigh = onWeigh, notice = notice) } }
+    }
+    private fun real(animal: AnimalRecord = female, capture: Boolean = true) =
+        AnimalDetail(animal, "Rancho", "Desconocida", "Desconocido", false, false, canCapture = capture)
+    @Test fun weighButtonOpensWeighingForActiveOwnAnimal() {
+        var weighed: String? = null
+        openWeigh(real(), onWeigh = { weighed = it })
+        compose.onNodeWithTag("detail-weigh").assertIsDisplayed().assertTextEquals("Pesar").performClick()
+        assertEquals("a1", weighed)
+    }
+    @Test fun weighButtonNeedsCapturePermission() {
+        openWeigh(real(capture = false))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenInDemo() {
+        openWeigh(real().copy(isDemo = true))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenForSoldAnimal() {
+        openWeigh(real(female.copy(situation = AnimalSituation.entries.first { it != AnimalSituation.ACTIVE })))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenForExternalAnimal() {
+        openWeigh(real(female.copy(isExternal = true)))
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighButtonIsHiddenWithoutWeighingScreen() {
+        openWeigh(real(), onWeigh = null)
+        compose.onNodeWithTag("detail-weigh").assertDoesNotExist()
+    }
+    @Test fun weighingNoticeIsShown() {
+        openWeigh(real(), notice = "Pesaje guardado.")
+        compose.onNodeWithTag("detail-notice").assertIsDisplayed().assertTextEquals("Pesaje guardado.")
+    }
 }

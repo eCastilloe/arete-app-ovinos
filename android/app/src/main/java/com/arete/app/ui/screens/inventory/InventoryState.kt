@@ -22,7 +22,8 @@ data class InventoryUiState(
     val weighedCount: Int = 0,
     /** HU-42: "Sin señal · datos guardados el …" cuando el inventario sale de la copia local. */
     val offlineNotice: String? = null,
-    val pendingSyncIds: Set<String> = emptySet()
+    /** HU-43: Pendiente, Sincronizado o Rechazado (con motivo), por animal. */
+    val syncBadges: Map<String, SyncBadge> = emptyMap()
 )
 
 private val SavedAtFormat = java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu 'a las' HH:mm")
@@ -59,6 +60,6 @@ fun projectInventory(snapshot: InventorySnapshot, filters: InventoryFilters): In
         averageWeightKg = weights.takeIf { it.isNotEmpty() }?.average(),
         weighedCount = weights.size,
         offlineNotice = offlineNotice(snapshot.savedOfflineAt),
-        pendingSyncIds = snapshot.pendingSyncIds
+        syncBadges = snapshot.syncBadges
     )
 }
