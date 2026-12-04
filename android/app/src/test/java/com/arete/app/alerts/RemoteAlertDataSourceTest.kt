@@ -71,9 +71,28 @@ class RemoteAlertDataSourceTest {
     }
     @After fun tearDown() = server.shutdown()
 
+    private var queuedWeanings = emptySet<String>()
+
     private fun source(scope: AlertScope? = AlertScope("user-1", "r1")) = RemoteAlertDataSource({ scope },
         Retrofit.Builder().baseUrl(server.url("/")).addConverterFactory(GsonConverterFactory.create()).build()
-            .create(AlertApiService::class.java), cache)
+            .create(AlertApiService::class.java), cache, { userId, ranchId ->
+                if (userId == "user-1" && ranchId == "r1") queuedWeanings else emptySet() })
+
+    @Test fun aWeaningStillInThePhoneQueueDoesNotBringItsNoticeBack() = runBlocking {
+        // HU-35: el destete se guardó sin señal. Con red, la API todavía reporta la cría como
+        // lactante hasta que la cola se envía; el aviso no debe volver a salir.
+        queuedWeanings = setOf("c-1")
+        assertTrue(source().load()!!.lambs.isEmpty())
+        val runner = AlertRunner(source(), Shown(), Presenter())
+        assertTrue(runner.run(at(19)).none { it.type == AlertType.WEANING_DUE })
+        // Lo mismo con la copia guardada, sin señal.
+        available = false
+        assertTrue(source().load()!!.lambs.isEmpty())
+        // Ya enviada la cola, la API manda; la cría vuelve a contar si sigue lactante.
+        available = true
+        queuedWeanings = emptySet()
+        assertEquals(listOf("c-1"), source().load()!!.lambs.map { it.lambId })
+    }
 
     private fun at(day: Int, month: Int = 11) = ZonedDateTime.of(2026, month, day, 8, 0, 0, 0, zone).toInstant()
 

@@ -3,6 +3,7 @@ package com.arete.app.alerts
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import com.arete.app.MainActivity
 import java.util.UUID
 
@@ -16,6 +17,24 @@ data class WeaningNotificationTarget(val ranchId: String, val animalId: String) 
 
         fun fromIntent(intent: Intent?): WeaningNotificationTarget? = fromIds(
             intent?.getStringExtra(EXTRA_RANCH), intent?.getStringExtra(EXTRA_ANIMAL))
+
+        /**
+         * Solo un toque real a la notificación abre el destete. Al reabrir desde Recientes Android
+         * entrega otra vez el Intent original (con los extras), y ese aviso ya se atendió.
+         */
+        fun fromLaunch(intent: Intent?): WeaningNotificationTarget? =
+            if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) null
+            else fromIntent(intent)
+
+        /** Un aviso que aún no se abre sobrevive a la recreación de la actividad (giro, proceso). */
+        fun fromState(state: Bundle?): WeaningNotificationTarget? =
+            fromIds(state?.getString(EXTRA_RANCH), state?.getString(EXTRA_ANIMAL))
+
+        fun save(target: WeaningNotificationTarget?, state: Bundle) {
+            target ?: return
+            state.putString(EXTRA_RANCH, target.ranchId)
+            state.putString(EXTRA_ANIMAL, target.animalId)
+        }
 
         internal fun fromIds(ranchId: String?, animalId: String?): WeaningNotificationTarget? {
             fun valid(value: String?) = value != null && runCatching {

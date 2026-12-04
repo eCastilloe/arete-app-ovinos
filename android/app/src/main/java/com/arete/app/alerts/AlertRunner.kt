@@ -63,12 +63,18 @@ class AlertRunner(
         store.replace(store.shown() - keys)
     }
 
-    /** HU-35: actualiza la copia y quita el aviso bajo el mismo candado que usa el recorrido. */
+    /**
+     * HU-35: actualiza la copia y quita el aviso bajo el mismo candado que usa el recorrido.
+     * El aviso se quita aunque falle la copia: la cría ya está atendida y el error se reporta igual.
+     */
     suspend fun cancelForWeaning(animalId: String, updateSource: suspend () -> Unit = {}) = mutex.withLock {
-        updateSource()
-        val key = "${AlertType.WEANING_DUE.name}:$animalId"
-        presenter.cancel(key)
-        store.replace(store.shown() - key)
+        try {
+            updateSource()
+        } finally {
+            val key = "${AlertType.WEANING_DUE.name}:$animalId"
+            presenter.cancel(key)
+            store.replace(store.shown() - key)
+        }
     }
 
     /** Quita todos los avisos (al cerrar sesión). */

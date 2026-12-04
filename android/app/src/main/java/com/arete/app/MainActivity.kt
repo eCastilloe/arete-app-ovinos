@@ -29,12 +29,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingWeaning = WeaningNotificationTarget.fromIntent(intent)
+        pendingWeaning = WeaningNotificationTarget.fromLaunch(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        WeaningNotificationTarget.save(pendingWeaning, outState)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingWeaning = WeaningNotificationTarget.fromIntent(intent)
+        // Al recrearse, el Intent es el del primer arranque: el aviso pendiente sale del estado
+        // guardado (si aún no se abría), nunca otra vez de los extras ya atendidos.
+        pendingWeaning = if (savedInstanceState != null) WeaningNotificationTarget.fromState(savedInstanceState)
+            else WeaningNotificationTarget.fromLaunch(intent)
         enableEdgeToEdge()
 
         val container = (application as AreteApplication).container

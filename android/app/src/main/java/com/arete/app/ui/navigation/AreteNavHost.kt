@@ -199,13 +199,19 @@ fun AreteNavHost(isLoggedIn: Boolean?, weaningTarget: WeaningNotificationTarget?
         }
         // CA-11.4: después del login y de cargar el rancho, abre el destete de la cría del aviso.
         // La ficha y el repositorio revalidan animal, sesión y permiso de captura.
+        // Se apila encima de lo que esté abierto: limpiar la pila perdería un asistente a medias
+        // o cancelaría un guardado en curso. Atrás regresa a donde estaba el usuario.
         if (isLoggedIn && activeRanchId != null && weaningTarget != null) {
             if (weaningTarget.belongsTo(activeRanchId)) {
-                navController.navigate(AppRoutes.INVENTORY) {
-                    popUpTo(navController.graph.id) { inclusive = true }
+                val weaningRoute = AppRoutes.animalWeaning(weaningTarget.animalId)
+                val alreadyOpen = navController.currentBackStackEntry?.let { entry ->
+                    entry.destination.route == AppRoutes.ANIMAL_WEANING &&
+                        entry.arguments?.getString(AppRoutes.ARG_ANIMAL_ID) == weaningTarget.animalId
+                } == true
+                if (!alreadyOpen) {
+                    navController.navigate(AppRoutes.animalDetail(weaningTarget.animalId))
+                    navController.navigate(weaningRoute)
                 }
-                navController.navigate(AppRoutes.animalDetail(weaningTarget.animalId))
-                navController.navigate(AppRoutes.animalWeaning(weaningTarget.animalId))
             } else wrongRanchNotice = true
             onWeaningTargetConsumed()
         }

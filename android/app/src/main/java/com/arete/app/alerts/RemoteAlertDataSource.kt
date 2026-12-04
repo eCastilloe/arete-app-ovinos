@@ -31,11 +31,16 @@ interface AlertInputCache {
 class RemoteAlertDataSource(
     private val scope: suspend () -> AlertScope?,
     private val api: AlertApiService,
-    private val cache: AlertInputCache
+    private val cache: AlertInputCache,
+    /**
+     * HU-35: crías con un destete en la cola del celular. La API las sigue reportando lactantes
+     * hasta que la cola se envía; sin este filtro el aviso volvería a salir al recuperar la señal.
+     */
+    private val pendingWeanings: suspend (userId: String, ranchId: String) -> Set<String> = { _, _ -> emptySet() }
 ) : AlertDataSource {
     override suspend fun load(): AlertInput? {
         val current = scope() ?: return null
-        return try {
+        val input = try {
             fetch(current.ranchId).also { cache.save(current.userId, it) }
         } catch (e: CancellationException) { throw e
         } catch (e: HttpException) {
@@ -45,6 +50,8 @@ class RemoteAlertDataSource(
         } catch (e: IOException) {
             cache.load(current.userId, current.ranchId) ?: throw e
         }
+        val pending = pendingWeanings(current.userId, current.ranchId)
+        return if (pending.isEmpty()) input else input.copy(lambs = input.lambs.filterNot { it.lambId in pending })
     }
 
     private suspend fun fetch(ranchId: String): AlertInput {

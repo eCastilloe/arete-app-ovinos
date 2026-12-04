@@ -25,6 +25,21 @@ class WeaningNotificationIntentTest {
         assertNull(WeaningNotificationTarget.fromIntent(intent))
     }
 
+    @Test fun reopeningFromRecentsOrRecreatingDoesNotReopenAnAttendedWeaning() {
+        val intent = alertOpenIntent(context, alert())
+        assertEquals(WeaningNotificationTarget(ranch, lamb), WeaningNotificationTarget.fromLaunch(intent))
+        // Recientes entrega el Intent original, con sus extras, marcado como de historial.
+        intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull(WeaningNotificationTarget.fromLaunch(intent))
+        // Un aviso que todavía no se abría sobrevive a la recreación por el estado guardado.
+        val state = android.os.Bundle()
+        WeaningNotificationTarget.save(WeaningNotificationTarget(ranch, lamb), state)
+        assertEquals(WeaningNotificationTarget(ranch, lamb), WeaningNotificationTarget.fromState(state))
+        val consumed = android.os.Bundle()
+        WeaningNotificationTarget.save(null, consumed)
+        assertNull(WeaningNotificationTarget.fromState(consumed))
+    }
+
     @Test fun twoLambsNeverOverwriteEachOthersPendingIntent() {
         val other = "00000000-0000-4000-8000-000000000036"
         // Incluso un requestCode idéntico conserva dos PendingIntent distintos gracias a data.
