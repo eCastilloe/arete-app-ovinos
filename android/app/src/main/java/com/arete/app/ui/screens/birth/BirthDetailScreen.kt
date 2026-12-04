@@ -1,5 +1,7 @@
 package com.arete.app.ui.screens.birth
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -119,11 +121,11 @@ private fun Detail(detail: BirthDetail, photo: BirthPhotoState, onAnimal: (Strin
             AreteSecondaryButton("Volver a cargar la foto", onRetryPhoto, Modifier.testTag("birth-detail-photo-retry"))
         }
         is BirthPhotoState.Shown -> when (val shown = photo.photo) {
-            is BirthDetailPhoto.Remote -> PhotoImage(shown.bytes, null)
+            is BirthDetailPhoto.Remote -> PhotoImage(shown.bytes, null, onRetryPhoto)
             is BirthDetailPhoto.Pending -> {
                 Text("La foto todavía se está subiendo; se enviará sola cuando haya señal.", style = MaterialTheme.typography.bodyLarge,
                     color = AlertText, modifier = Modifier.testTag("birth-detail-photo-pending"))
-                shown.localPath?.let { PhotoImage(null, it) }
+                shown.localPath?.let { PhotoImage(null, it, onRetryPhoto) }
             }
             BirthDetailPhoto.None -> Text("Este parto no tiene foto registrada.", style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.testTag("birth-detail-photo-none"))
@@ -149,11 +151,40 @@ private fun LinkValue(label: String, value: String, tag: String, onClick: () -> 
 }
 
 @Composable
-private fun PhotoImage(bytes: ByteArray?, path: String?) {
-    val bitmap by produceState<Bitmap?>(null, bytes, path) {
+private fun PhotoImage(bytes: ByteArray?, path: String?, onRetry: () -> Unit) {
+    // Se decodifica al tamaño en que se muestra: una foto completa puede agotar la memoria
+    // de un equipo de 2 GB (API 26). Si no se puede leer, se dice y se ofrece reintentar.
+    val targetHeight = with(LocalDensity.current) { PhotoHeight.roundToPx() }
+    val targetWidth = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+    val bitmap by produceState<Result<Bitmap>?>(null, bytes, path) {
         value = withContext(Dispatchers.IO) {
-            runCatching { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: path?.let(BitmapFactory::decodeFile) }.getOrNull()
+            runCatching { requireNotNull(decodeSampled(bytes, path, targetWidth, targetHeight)) { "Foto ilegible" } }
         }
     }
-    bitmap?.let { Image(it.asImageBitmap(), "Foto de las crías con la madre", Modifier.fillMaxWidth().height(240.dp).testTag("birth-detail-photo")) }
+    val result = bitmap ?: return Text("Cargando foto…", style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier.testTag("birth-detail-photo-loading"))
+    result.onSuccess {
+        Image(it.asImageBitmap(), "Foto de las crías con la madre", Modifier.fillMaxWidth().height(PhotoHeight).testTag("birth-detail-photo"))
+    }.onFailure {
+        Text("No pudimos mostrar la foto.", color = AlertText, style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.testTag("birth-detail-photo-error"))
+        AreteSecondaryButton("Volver a cargar la foto", onRetry, Modifier.testTag("birth-detail-photo-retry"))
+    }
+}
+
+private val PhotoHeight = 240.dp
+
+/** Lee solo las medidas y decodifica con el muestreo mínimo que cubre el área visible. */
+internal fun decodeSampled(bytes: ByteArray?, path: String?, reqWidth: Int, reqHeight: Int): Bitmap? {
+    fun decode(options: BitmapFactory.Options): Bitmap? = when {
+        bytes != null -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        path != null -> BitmapFactory.decodeFile(path, options)
+        else -> null
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    decode(bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= reqWidth && bounds.outHeight / (sample * 2) >= reqHeight) sample *= 2
+    return decode(BitmapFactory.Options().apply { inSampleSize = sample })
 }

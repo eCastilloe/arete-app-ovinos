@@ -138,4 +138,13 @@ class AlertRunnerTest {
         // Ventana el 27 nov: el aviso empieza el 20 nov, así que el 19 nov (Jalisco) no avisa.
         assertTrue(runner.run(lateNight).isEmpty())
     }
+
+    @Test fun `quita el aviso de destete aunque falle la copia`() = runBlocking {
+        runner.run(at(LocalDate.of(2026, 11, 19)))
+        assertTrue("WEANING_DUE:cria-1" in presenter.visible)
+        val failure = runCatching { runner.cancelForWeaning("cria-1") { error("Rancho cambiado") } }
+        assertTrue(failure.isFailure)
+        assertTrue("WEANING_DUE:cria-1" !in presenter.visible)
+        assertTrue("WEANING_DUE:cria-1" !in store.keys)
+    }
 }

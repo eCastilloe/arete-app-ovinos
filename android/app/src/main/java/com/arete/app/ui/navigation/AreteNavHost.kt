@@ -4,14 +4,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.arete.app.alerts.WeaningNotificationTarget
 import com.arete.app.ui.screens.animal.AnimalEditorScreen
 import com.arete.app.ui.screens.animal.AnimalDischargeScreen
 import com.arete.app.ui.screens.animal.AnimalWeighingScreen
+import com.arete.app.ui.screens.animal.AnimalWeaningScreen
+import com.arete.app.data.repository.WeaningResult
 import com.arete.app.data.repository.WeighingResult
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
@@ -31,7 +42,8 @@ import com.arete.app.ui.screens.genealogy.GenealogyScreen
 import com.arete.app.ui.screens.sabana.SabanaDestination
 
 @Composable
-fun AreteNavHost(isLoggedIn: Boolean?) {
+fun AreteNavHost(isLoggedIn: Boolean?, weaningTarget: WeaningNotificationTarget? = null,
+    activeRanchId: String? = null, onWeaningTargetConsumed: () -> Unit = {}) {
     if (isLoggedIn == null) {
         Box(
             modifier = Modifier
@@ -43,6 +55,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
 
     val navController = rememberNavController()
     val startDestination = remember { if (isLoggedIn) AppRoutes.INVENTORY else AppRoutes.LOGIN }
+    var wrongRanchNotice by rememberSaveable { mutableStateOf(false) }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(AppRoutes.LOGIN) { LoginScreen() }
@@ -106,6 +119,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 onGenealogy = { id -> navController.navigate(AppRoutes.genealogy(id)) },
                 onBirth = { id -> navController.navigate(AppRoutes.birthWizard(id)) },
                 onWeigh = { id -> entry.savedStateHandle["weighingNotice"] = null; navController.navigate(AppRoutes.animalWeighing(id)) },
+                onWean = { id -> entry.savedStateHandle["weighingNotice"] = null; navController.navigate(AppRoutes.animalWeaning(id)) },
                 notice = weighingNotice, refreshKey = refresh, backLabel = backLabel)
         }
         // HU-34: al guardar regresa a la ficha, la recarga y avisa si el pesaje quedó en el celular.
@@ -115,6 +129,21 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 navController.previousBackStackEntry?.savedStateHandle?.let { detail ->
                     detail["weighingNotice"] = if (result == WeighingResult.SAVED_OFFLINE)
                         "Pesaje guardado en el celular; se enviará cuando haya señal." else "Pesaje guardado."
+                    detail["detailRefresh"] = System.nanoTime()
+                }
+                navController.popBackStack()
+            })
+        }
+        // HU-35: al confirmar regresa a la ficha, la recarga y avisa el resultado (o si quedó en el celular).
+        composable(AppRoutes.ANIMAL_WEANING,
+            arguments = listOf(navArgument(AppRoutes.ARG_ANIMAL_ID) { type = NavType.StringType })) {
+            AnimalWeaningScreen(onBack = { navController.popBackStack() }, onSaved = { result ->
+                navController.previousBackStackEntry?.savedStateHandle?.let { detail ->
+                    detail["weighingNotice"] = when (result) {
+                        WeaningResult.SAVED_OFFLINE -> "Destete guardado en el celular; se enviará cuando haya señal."
+                        WeaningResult.SENT_MOTHER_MAINTENANCE -> "Destete confirmado. La madre pasó a Mantenimiento."
+                        WeaningResult.SENT -> "Destete confirmado."
+                    }
                     detail["detailRefresh"] = System.nanoTime()
                 }
                 navController.popBackStack()
@@ -157,7 +186,7 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
 
     // Guardia de sesión: solo actúa si la pantalla actual no corresponde a la sesión.
     // Con sesión, cualquier pantalla menos el login es válida (inicio, ficha, …).
-    LaunchedEffect(isLoggedIn) {
+    LaunchedEffect(isLoggedIn, weaningTarget, activeRanchId) {
         val currentRoute = navController.currentDestination?.route
         val needsRedirect = if (isLoggedIn) {
             currentRoute == AppRoutes.LOGIN
@@ -171,5 +200,27 @@ fun AreteNavHost(isLoggedIn: Boolean?) {
                 launchSingleTop = true
             }
         }
+        // CA-11.4: después del login y de cargar el rancho, abre el destete de la cría del aviso.
+        // La ficha y el repositorio revalidan animal, sesión y permiso de captura.
+        // Se apila encima de lo que esté abierto: limpiar la pila perdería un asistente a medias
+        // o cancelaría un guardado en curso. Atrás regresa a donde estaba el usuario.
+        if (isLoggedIn && activeRanchId != null && weaningTarget != null) {
+            if (weaningTarget.belongsTo(activeRanchId)) {
+                val weaningRoute = AppRoutes.animalWeaning(weaningTarget.animalId)
+                val alreadyOpen = navController.currentBackStackEntry?.let { entry ->
+                    entry.destination.route == AppRoutes.ANIMAL_WEANING &&
+                        entry.arguments?.getString(AppRoutes.ARG_ANIMAL_ID) == weaningTarget.animalId
+                } == true
+                if (!alreadyOpen) {
+                    navController.navigate(AppRoutes.animalDetail(weaningTarget.animalId))
+                    navController.navigate(weaningRoute)
+                }
+            } else wrongRanchNotice = true
+            onWeaningTargetConsumed()
+        }
     }
+    if (wrongRanchNotice) AlertDialog(onDismissRequest = { wrongRanchNotice = false },
+        title = { Text("Aviso de otro rancho") },
+        text = { Text("Este aviso no corresponde al rancho activo. Elige el rancho del aviso y abre la ficha de la cría.") },
+        confirmButton = { TextButton(onClick = { wrongRanchNotice = false }, Modifier.heightIn(min = 56.dp)) { Text("Entendido") } })
 }

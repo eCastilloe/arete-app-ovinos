@@ -34,7 +34,7 @@ import java.util.Locale
 fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) -> Unit,
     refreshKey: Long = 0L, backLabel: String = "Volver al inventario",
     onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
-    onBirth: ((String) -> Unit)? = null, onWeigh: ((String) -> Unit)? = null, notice: String? = null,
+    onBirth: ((String) -> Unit)? = null, onWeigh: ((String) -> Unit)? = null, onWean: ((String) -> Unit)? = null, notice: String? = null,
     viewModel: AnimalDetailViewModel = viewModel(factory = AnimalDetailViewModel.Factory)) {
     val state by viewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -45,14 +45,14 @@ fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) 
     }
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.reload() }
     AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge, onGenealogy,
-        onRetryWeights = viewModel::reloadWeights, onBirth = onBirth, onWeigh = onWeigh, notice = notice)
+        onRetryWeights = viewModel::reloadWeights, onBirth = onBirth, onWeigh = onWeigh, onWean = onWean, notice = notice)
 }
 
 @Composable
 internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, onBack: () -> Unit,
     onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario",
     onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
-    onRetryWeights: () -> Unit = {}, onBirth: ((String) -> Unit)? = null, onWeigh: ((String) -> Unit)? = null, notice: String? = null) {
+    onRetryWeights: () -> Unit = {}, onBirth: ((String) -> Unit)? = null, onWeigh: ((String) -> Unit)? = null, onWean: ((String) -> Unit)? = null, notice: String? = null) {
     val detail = state.detail
     val scroll = rememberScrollState()
     Scaffold(bottomBar = {
@@ -109,6 +109,9 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         if (onWeigh != null && detail.canCapture && !detail.isDemo && animal.situation == AnimalSituation.ACTIVE &&
                             !animal.isDeleted && !animal.isExternal)
                             AreteButton("Pesar", { onWeigh(animal.id) }, Modifier.testTag("detail-weigh"))
+                        // HU-35: "Confirmar destete" solo para crías lactantes y con permiso de captura.
+                        if (onWean != null && detail.canCapture && !detail.isDemo && canWean(animal))
+                            AreteSecondaryButton("Confirmar destete", { onWean(animal.id) }, Modifier.testTag("detail-wean"))
                         DetailValue("Categoría", form.category.label)
                         DetailValue("Situación", animal.situation.label)
                         if (female) DetailValue("Estado reproductivo", form.reproductiveState)

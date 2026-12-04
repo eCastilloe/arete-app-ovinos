@@ -69,6 +69,9 @@ import com.arete.app.data.repository.OfflineRanchSource
 import com.arete.app.data.repository.RanchScope
 import com.arete.app.data.repository.RemoteWeighingRepository
 import com.arete.app.data.repository.WeighingRepository
+import com.arete.app.data.repository.RemoteWeaningRepository
+import com.arete.app.data.repository.WeaningRepository
+import com.arete.app.data.remote.WeaningApiService
 import com.arete.app.data.remote.WeighingApiService
 import com.arete.app.data.repository.RanchSnapshotRepository
 import com.arete.app.data.repository.editorContext
@@ -236,6 +239,41 @@ class AppContainer(private val context: Context) {
             scopedWeights(scope, { tokenStorage.getSession()?.isDemo == true }, RemoteAnimalWeightsRepository(animalApiService)),
             weighingApiService, offlineQueue, tokenStorage::getSession, beforeWrite = { scope.check() })
     }
+    // HU-35: confirmar destete desde la ficha de la cría; mismas reglas de rancho activo y cola que el pesaje.
+    private val weaningApiService = createService(authenticatedClient, WeaningApiService::class.java)
+    val weaningRepository get(): WeaningRepository {
+        val scope = activeRanch.scope()
+        return RemoteWeaningRepository(detailRepository(scope), weaningApiService, offlineQueue,
+            tokenStorage::getSession, beforeWrite = { scope.check() },
+            hasPending = { ranchId, animalId ->
+                val userId = tokenStorage.getSession()?.userId
+                userId != null && animalId in pendingWeaningLambs(userId, ranchId)
+            }, onSaved = { animalId ->
+                // El destete ya está confirmado o encolado: quitar el aviso no debe dejar la pantalla
+                // en "Guardando…" mientras un recorrido de avisos (con llamadas de red) tiene el candado.
+                applicationScope.launch {
+                    try {
+                        alertRunner.cancelForWeaning(animalId) {
+                            val ranch = scope.check()
+                            val session = requireNotNull(tokenStorage.getSession())
+                            check(session.sessionId == ranch.sessionId)
+                            alertInputCache.removeWeaning(requireNotNull(session.userId), ranch.ranch.ranchId, animalId)
+                        }
+                    } catch (e: CancellationException) { throw e
+                    } catch (_: Exception) {
+                        // El siguiente recorrido de HU-39 vuelve a validar la cría.
+                    }
+                }
+            })
+    }
+
+    /** HU-35: crías con un destete en la cola del usuario para ese rancho (aún sin enviar). */
+    private suspend fun pendingWeaningLambs(userId: String, ranchId: String): Set<String> =
+        database.pendingOperationDao().pendingFor(userId, ranchId, RemoteWeaningRepository.ENTITY)
+            .mapNotNull { operation -> runCatching {
+                com.google.gson.JsonParser.parseString(operation.payload).asJsonObject.get("cria_id")?.asString
+            }.getOrNull() }
+            .toSet()
     private val dischargeApiService = createService(authenticatedClient, DischargeApiService::class.java)
     // La baja (HU-22) usa el rancho activo de su pantalla y lo revisa justo antes de enviarla.
     val animalDischargeRepository get(): AnimalDischargeRepository {
@@ -290,7 +328,13 @@ class AppContainer(private val context: Context) {
                 withContext(Dispatchers.IO) {
                     storageClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
                         if (!response.isSuccessful) throw java.io.IOException("Foto no disponible (${response.code})")
-                        response.body?.bytes() ?: throw java.io.IOException("Foto vacía")
+                        val body = response.body ?: throw java.io.IOException("Foto vacía")
+                        // La API acepta fotos de hasta 5 MB: algo mayor no es una foto de parto válida.
+                        if (body.contentLength() > MAX_BIRTH_PHOTO_BYTES) throw java.io.IOException("Foto demasiado grande")
+                        val source = body.source()
+                        source.request(MAX_BIRTH_PHOTO_BYTES + 1)
+                        if (source.buffer.size > MAX_BIRTH_PHOTO_BYTES) throw java.io.IOException("Foto demasiado grande")
+                        source.readByteArray()
                     }
                 }
             },
@@ -322,6 +366,7 @@ class AppContainer(private val context: Context) {
 
     // HU-39: avisos locales de parto y destete.
     val alertPresenter = NotificationAlertPresenter(context)
+    private val alertInputCache = PreferencesAlertInputCache(context)
     val alertRunner = AlertRunner(
         ScopedAlertDataSource(activeRanch, AlertDataSourceFactory.create(tokenStorage, RemoteAlertDataSource(
             scope = {
@@ -330,7 +375,8 @@ class AppContainer(private val context: Context) {
                 if (ranch != null && userId != null) AlertScope(userId, ranch.ranch.ranchId) else null
             },
             api = createService(authenticatedClient, AlertApiService::class.java),
-            cache = PreferencesAlertInputCache(context)))),
+            cache = alertInputCache,
+            pendingWeanings = { userId, ranchId -> pendingWeaningLambs(userId, ranchId) }))),
         PreferencesShownAlertStore(context),
         alertPresenter
     )
@@ -360,3 +406,5 @@ class AppContainer(private val context: Context) {
         try { ranchSnapshots.download(userId, ranch.ranch) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
     }
 }
+
+private const val MAX_BIRTH_PHOTO_BYTES = 5L * 1024 * 1024

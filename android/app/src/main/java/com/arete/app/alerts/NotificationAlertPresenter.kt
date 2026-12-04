@@ -5,13 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.arete.app.MainActivity
 import com.arete.app.R
 
 /** Notificaciones locales del sistema: funcionan sin internet (RF-11, RF-21). */
@@ -28,12 +26,10 @@ class NotificationAlertPresenter(context: Context) : AlertPresenter {
 
     override fun show(alert: Alert): Boolean {
         if (!canNotify()) return false
-        // Tocar el aviso abre la app. Abrir "Confirmar destete" directo (CA-11.4) es de HU-35.
-        // Cada aviso lleva su propio requestCode para que, cuando lleve datos de su cría,
-        // FLAG_UPDATE_CURRENT no los reemplace por los del último aviso.
+        // HU-35: cada destete conserva cría y rancho, incluso con varios avisos visibles.
         val open = PendingIntent.getActivity(
             context, alert.key.hashCode(),
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            alertOpenIntent(context, alert),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)

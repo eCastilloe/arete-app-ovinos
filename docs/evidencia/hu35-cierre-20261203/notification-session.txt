@@ -1,0 +1,27 @@
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.arete.app.alerts.NotificationSessionNavigationTest:
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: test=savedRealNotificationRequiresLoginThenOpensItsLambAndBackStack
+INSTRUMENTATION_STATUS: class=com.arete.app.alerts.NotificationSessionNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: stream=
+HU35 PASS: notificación real capturada; logout UI canceló aviso y sesión; PendingIntent anterior exigió login UI; abrió la cría QA correcta y volvió ficha→inventario. Activities cerradas y limpieza terminada. Sin confirmar destete. Entrega tardía controlada, no expiración JWT ni toque manual tras logout.
+
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: test=savedRealNotificationRequiresLoginThenOpensItsLambAndBackStack
+INSTRUMENTATION_STATUS: class=com.arete.app.alerts.NotificationSessionNavigationTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 11.636
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1

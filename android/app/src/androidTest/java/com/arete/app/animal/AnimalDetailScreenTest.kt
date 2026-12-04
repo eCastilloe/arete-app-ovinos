@@ -236,5 +236,6 @@ class AnimalDetailScreenTest {
     }
     @Test fun weighingNoticeIsShown() {
         openWeigh(real(), notice = "Pesaje guardado.")
-        compose.onNodeWithTag("detail-notice").assertIsDisplayed().assertTextEquals("Pesaje guardado.")    }
+        compose.onNodeWithTag("detail-notice").assertIsDisplayed().assertTextEquals("Pesaje guardado.")
+    }
 }

@@ -53,7 +53,9 @@ data class Alert(
     val animalId: String,
     val folio: String,
     val title: String,
-    val body: String
+    val body: String,
+    // El recorrido de avisos lo añade desde su fuente ya validada para el rancho activo.
+    val ranchId: String? = null
 ) {
     /** Identifica el aviso para no repetirlo y para cancelarlo (CA-21.4). */
     val key: String get() = "${type.name}:$sourceId"
