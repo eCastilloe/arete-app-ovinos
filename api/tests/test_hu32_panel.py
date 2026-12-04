@@ -191,3 +191,105 @@ def test_session_without_ranch_shows_no_data(client, monkeypatch):
     response = client.get(AUDIT_URL)
     assert response.status_code == 404 and "Sin rancho activo" in response.text
     assert not client.calls
+
+
+def test_expected_overdue_follows_authorized_ranch_and_server_date(client, monkeypatch):
+    monkeypatch.setattr(panel_hu32, "server_date", lambda: date(2026, 11, 29))
+    response = client.get("/panel/partos-esperados?today=2099-01-01&rancho_id=ajeno")
+    assert response.status_code == 200
+    assert "Vencidos sin parto" in response.text and '>122</strong>' in response.text
+    assert '4 partos esperados' in response.text
+    assert '>120</strong>' not in response.text  # Empieza después de los siete días.
+    assert response.headers["cache-control"] == "no-store"
+    assert client.token not in response.text
+    changed = client.post("/panel/rancho-activo", data={
+        "csrf": client.cookies[panel.CSRF], "rancho_id": RANCHES["b"]["id"],
+        "volver": "/panel/partos-esperados",
+    })
+    assert changed.status_code == 200
+    assert '>E-222</strong>' in changed.text and '>122</strong>' not in changed.text
+    assert '>E-179</strong>' in changed.text and '>79</strong>' not in changed.text
+    assert client.calls[-1][1] == f"/ranchos/{RANCHES['b']['id']}/partos-esperados"
+
+
+@pytest.mark.parametrize("status", [401, 403, 503])
+def test_expected_failure_never_keeps_weekly_or_overdue_data(client, monkeypatch, status):
+    monkeypatch.setattr(panel_hu32, "server_date", lambda: date(2026, 11, 29))
+    assert '>122</strong>' in client.get("/panel/partos-esperados").text
+
+    async def failure(*args, **kwargs):
+        return httpx.Response(status, json={"detail": "interno-no-publicar"})
+
+    monkeypatch.setattr(panel, "api", failure)
+    response = client.get("/panel/partos-esperados", follow_redirects=False)
+    assert 'class="hu32-animal-tag"' not in response.text
+    assert "interno-no-publicar" not in response.text
+    if status == 401:
+        assert response.status_code == 303
+        assert response.headers["location"] == "/panel/login"
+        assert panel.TOKEN not in client.cookies
+    else:
+        assert response.status_code == status
+
+
+def test_expected_only_overdue_remains_visible_when_week_is_empty(client, monkeypatch):
+    monkeypatch.setattr(panel_hu32, "server_date", lambda: date(2026, 11, 29))
+
+    async def only_overdue(*args, **kwargs):
+        return httpx.Response(200, json=[row for row in expected_births("a")
+                                       if row["alerta"] == "vencido_sin_parto"])
+
+    monkeypatch.setattr(panel, "api", only_overdue)
+    response = client.get("/panel/partos-esperados")
+    assert response.status_code == 200
+    assert "No hay partos esperados para estas fechas" in response.text
+    assert "Vencidos sin parto" in response.text and '>122</strong>' in response.text
+
+
+def _pending_photo(monkeypatch, **fields):
+    original = panel.api
+
+    async def with_pending_photo(request, method, path, **kwargs):
+        response = await original(request, method, path, **kwargs)
+        if urlsplit(path).path == f"/ranchos/{RANCHES['a']['id']}/partos":
+            return httpx.Response(200, json=[row | {"foto_pendiente": True} | fields for row in response.json()])
+        return response
+    monkeypatch.setattr(panel, "api", with_pending_photo)
+
+
+def test_birth_from_the_app_says_the_phone_uploads_the_photo(client, monkeypatch):
+    """HU-44: el parto capturado en la app sube su foto solo cuando el celular tiene señal."""
+    _pending_photo(monkeypatch, alta_extemporanea=False, estado="registrado")
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert response.text.count("⚠ Foto pendiente de subir</span>") == 1
+    assert "1 parto capturado en la app tiene la foto pendiente de subir" in response.text
+    assert "Se sube sola cuando el celular que lo capturó tenga señal" in response.text
+    assert "desde el panel" not in response.text
+
+
+def test_late_birth_photo_does_not_upload_by_itself(client, monkeypatch):
+    """HU-44: la foto de un alta extemporánea la sube el navegador del panel, no un celular."""
+    _pending_photo(monkeypatch, alta_extemporanea=True)
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert response.text.count("⚠ Foto pendiente de subir desde el panel") == 1
+    assert "1 alta extemporánea de esta página tiene la foto pendiente de subir desde el panel" in response.text
+    assert "No se sube sola" in response.text
+    assert "celular" not in response.text
+
+
+def test_annulled_birth_is_not_marked(client, monkeypatch):
+    _pending_photo(monkeypatch, alta_extemporanea=False, estado="anulado")
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert "Foto pendiente de subir" not in response.text
+    assert "hu32-photo-pending-summary" not in response.text
+
+
+def test_birth_list_without_pending_photo_has_no_mark(client):
+    # La API anterior a HU-44 no manda el campo: se lee como foto ya subida.
+    response = client.get("/panel/partos")
+    assert response.status_code == 200
+    assert "Foto pendiente de subir" not in response.text
+    assert "hu32-photo-pending-summary" not in response.text

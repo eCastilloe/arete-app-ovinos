@@ -137,7 +137,7 @@ def expected_births(ranch_key: str, *, empty: bool = False) -> list[dict]:
         (82, "2026-11-29", "2026-12-03", "MN", "en_ventana"),
         (91, "2026-12-02", "2026-12-06", "IA", "mover_a_corral_parto"),
         (108, "2026-12-05", "2026-12-09", "TE", "mover_a_corral_parto"),
-        # Fuera del intervalo inclusivo 29 nov–5 dic: no deben verse.
+        # Fuera de la semana: los futuros se omiten; el vencido va en su sección.
         (120, "2026-12-06", "2026-12-10", "MN", "mover_a_corral_parto"),
         (121, "2026-12-20", "2026-12-24", "IA", "programado"),
         (122, "2026-11-24", "2026-11-28", "MN", "vencido_sin_parto"),

@@ -14,6 +14,7 @@ from app.main import app
 from app.schemas.animal import hoy_jalisco
 from app.schemas.parto import PartoCrear
 from app.seguridad import hashear_password
+from tests.utilidades import como
 
 client = TestClient(app)
 PASSWORD = "Prueba123!"
@@ -93,7 +94,7 @@ def d():
               (:prod1, :r1, 'productor', true), (:enc1, :r1, 'encargado', false),
               (:prod2, :r2, 'productor', true)
         """), {"prod1": prod1, "enc1": enc1, "prod2": prod2, "r1": r1, "r2": r2})
-    return {"r1": r1, "r2": r2, "h1": _headers(e_prod1), "h_enc": _headers(e_enc1),
+    return {"r1": r1, "r2": r2, "u1": prod1, "h1": _headers(e_prod1), "h_enc": _headers(e_enc1),
             "h2": _headers(e_prod2)}
 
 
@@ -122,6 +123,37 @@ def test_parto_gemelar_queda_bloqueado(d):  # CA-06.1
     assert client.get(f"/animales/{m['id']}", headers=d["h1"]).json()["estado_reproductivo"] == "lactancia"
     cria = client.get(f"/animales/{p['crias'][0]['cria_id']}", headers=d["h1"]).json()
     assert cria["nacimiento_bloqueado"] is True and cria["madre_folio"] == m["folio"]
+
+
+@bd
+def test_lista_y_detalle_marcan_la_foto_pendiente(d):  # HU-44
+    m = madre(d)
+    r = registrar(d, parto(m["id"]))
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert p["foto_pendiente"] is True
+
+    def en_lista():
+        lista = client.get(f"/ranchos/{d['r1']}/partos?tamano=500", headers=d["h1"])
+        assert lista.status_code == 200, lista.text
+        return next(x for x in lista.json() if x["id"] == p["id"])["foto_pendiente"]
+
+    assert en_lista() is True
+    foto_id = p["fotos"][0]["id"]
+    def marcar(estado):
+        # Con la identidad del productor: sin ella, RLS oculta la fila y el UPDATE no cambia nada.
+        with como(d["u1"]) as conn:
+            cambiadas = conn.execute(text(
+                "UPDATE foto_evidencia SET estado_subida = :e,"
+                " subida_en = CASE WHEN :e = 'subida' THEN now() END WHERE id = :id"),
+                {"e": estado, "id": foto_id}).rowcount
+        assert cambiadas == 1
+
+    marcar("fallida")
+    assert en_lista() is True  # una subida fallida sigue sin evidencia en el almacenamiento
+    marcar("subida")
+    assert en_lista() is False
+    assert client.get(f"/partos/{p['id']}", headers=d["h1"]).json()["foto_pendiente"] is False
 
 
 @bd

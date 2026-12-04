@@ -105,6 +105,7 @@ ATAQUES: dict[tuple[str, str], Ataque] = {
     ("GET", "/ranchos/{rancho_id}/encargados"): Ataque("atacante", _r2),
     ("PATCH", "/ranchos/{rancho_id}/encargados/{usuario_id}"): Ataque(
         "atacante", lambda e: {"rancho_id": e["r2"], "usuario_id": e["encargado"]}, lambda e: {"puede_editar": True}),
+    ("GET", "/ranchos/{rancho_id}/indicadores"): Ataque("atacante", _r2),
     ("GET", "/ranchos/{rancho_id}/parametros"): Ataque("atacante", _r2),
     ("POST", "/ranchos/{rancho_id}/partos"): Ataque("atacante", _r2, lambda e: {
         "madre_id": e["hembra"], "fecha_parto": HOY, "metodo_concepcion": "MN", "crias": [VIVA_H], "fotos": [foto()]}),

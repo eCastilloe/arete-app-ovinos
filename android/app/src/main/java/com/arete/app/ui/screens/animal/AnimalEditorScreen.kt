@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -117,7 +119,7 @@ internal fun AnimalEditorContent(
                     !context.canEdit -> Text(state.error ?: "No tienes permiso para agregar o editar animales.",
                         style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("animal-permission-denied"))
                     else -> {
-                        Text("Paso ${state.step + 1} de 3 · ${listOf("Identificación", "Origen y padres", "Foto y datos adicionales")[state.step]}",
+                        Text("Paso ${state.step + 1} de 3 · ${listOf("Identificación", "Origen, madre y semental", "Foto y datos adicionales")[state.step]}",
                             style = MaterialTheme.typography.titleLarge)
                         Text("* Campo obligatorio", style = MaterialTheme.typography.bodyMedium)
                         if (locked) Text("Ficha vinculada a un parto: sexo, nacimiento, madre y tipo de parto están bloqueados.", style = MaterialTheme.typography.bodyMedium)
@@ -154,12 +156,16 @@ internal fun AnimalEditorContent(
                                     onChange(AnimalField.REASON) { it.copy(reason = EntryReason.entries.first { reason -> reason.label == value }) }
                                 }
                                 FormInput("Nacimiento * (dd/mm/aaaa)", AnimalField.BIRTH_DATE, form.birthDate, state, editable && !locked, finishTyping, KeyboardType.Text) { value -> onChange(AnimalField.BIRTH_DATE) { it.copy(birthDate = value) } }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(form.approximateDate, { value -> onChange(AnimalField.BIRTH_DATE) { it.copy(approximateDate = value) } }, enabled = editable && !locked)
+                                // HU-56: toda la fila (≥56 dp, casilla y texto) marca la casilla, no solo el cuadro de 48 dp.
+                                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("animal-approximate-date")
+                                    .toggleable(form.approximateDate, enabled = editable && !locked, role = Role.Checkbox) { value ->
+                                        finishTyping(); onChange(AnimalField.BIRTH_DATE) { it.copy(approximateDate = value) }
+                                    }, verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(form.approximateDate, onCheckedChange = null, enabled = editable && !locked)
                                     Text("Fecha aproximada", style = MaterialTheme.typography.bodyLarge)
                                 }
                                 ParentField("Madre", AnimalSex.FEMALE, AnimalField.MOTHER, form.mother, state, editable && !locked, finishTyping) { choice -> onChange(AnimalField.MOTHER) { it.copy(mother = choice) } }
-                                ParentField("Padre", AnimalSex.MALE, AnimalField.FATHER, form.father, state, editable, finishTyping) { choice -> onChange(AnimalField.FATHER) { it.copy(father = choice) } }
+                                ParentField("Semental", AnimalSex.MALE, AnimalField.FATHER, form.father, state, editable, finishTyping) { choice -> onChange(AnimalField.FATHER) { it.copy(father = choice) } }
                                 ChoiceField("Tipo de parto", AnimalField.BIRTH_TYPE, form.birthType, listOf("", "Simple", "Gemelar", "Triple", "Cuádruple", "Quíntuple"), state, editable && !locked, finishTyping) { value -> onChange(AnimalField.BIRTH_TYPE) { it.copy(birthType = value) } }
                                 ChoiceField("Concepción", AnimalField.CONCEPTION, form.conception, listOf("", "Monta natural (MN)", "Inseminación artificial (IA)", "Transferencia embrionaria (TE)"), state, editable, finishTyping) { value -> onChange(AnimalField.CONCEPTION) { it.copy(conception = value) } }
                             }

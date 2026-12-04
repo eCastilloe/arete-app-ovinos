@@ -12,7 +12,10 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** HU-42: al actualizar la app, la copia del rancho se agrega sin perder lo capturado sin señal. */
+/**
+ * HU-42 y HU-43: al actualizar la app, la copia del rancho y la hora de respuesta del servidor se
+ * agregan sin perder lo capturado sin señal.
+ */
 @RunWith(AndroidJUnit4::class)
 class DatabaseMigrationTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -37,10 +40,13 @@ class DatabaseMigrationTest {
 
         // Sin destrucción: si la migración no coincide con las entidades, Room falla aquí.
         val database = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_2_3).build()
+            .addMigrations(AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4).build()
         try {
             val queued = database.pendingOperationDao().pendingFor("user-1", "ranch-1", "animal")
             assertEquals(listOf("op-1"), queued.map { it.opId })
+            assertNull(queued.single().resolvedAt)
+            database.pendingOperationDao().saveResult("op-1", "synced", null, null, 1)
+            assertNotNull(database.pendingOperationDao().allFor("user-1", "ranch-1", "animal").single().resolvedAt)
             database.ranchSnapshotDao().save(RanchSnapshotEntity("user-1", "ranch-1", "Rancho", true, "[]", "[]", 1L))
             assertEquals("Rancho", database.ranchSnapshotDao().find("user-1", "ranch-1")?.ranchName)
         } finally {
