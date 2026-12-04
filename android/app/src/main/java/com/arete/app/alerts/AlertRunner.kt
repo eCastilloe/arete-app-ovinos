@@ -59,10 +59,14 @@ class AlertRunner(
     suspend fun cancelForBirth(eventId: String, updateSource: suspend () -> Unit = {}) = mutex.withLock {
         // HU-38 actualiza la copia offline bajo el mismo candado que el recorrido diario.
         // Así un recorrido iniciado antes del diagnóstico no puede reponer el evento después.
-        updateSource()
-        val keys = BIRTH_ALERTS.map { "${it.name}:$eventId" }.toSet()
-        keys.forEach(presenter::cancel)
-        store.replace(store.shown() - keys)
+        // Los avisos se quitan aunque falle la copia: el evento ya está cerrado en el servidor.
+        try {
+            updateSource()
+        } finally {
+            val keys = BIRTH_ALERTS.map { "${it.name}:$eventId" }.toSet()
+            keys.forEach(presenter::cancel)
+            store.replace(store.shown() - keys)
+        }
     }
 
     /** Quita todos los avisos (al cerrar sesión). */

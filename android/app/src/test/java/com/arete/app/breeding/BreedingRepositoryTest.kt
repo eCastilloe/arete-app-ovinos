@@ -234,4 +234,36 @@ class BreedingRepositoryTest {
         repository.load()
         Unit
     }
+
+    @Test fun aListedEventIsDiagnosedEvenIfItsFemaleIsNoLongerEligible() = runBlocking {
+        // La hembra pasó a engorda: no está entre las elegibles, pero su empadre sigue abierto.
+        routes["GET /ranchos/rancho-1/empadres"] = { 200 to "[${eventJson("e1", female = "engorda-1", folio = "E-1")}]" }
+        routes["PATCH /empadres/e1/diagnostico"] = { 200 to eventJson("e1", female = "engorda-1", folio = "E-1", status = "vacia", result = "sin_parto") }
+        val context = repository.load()
+        assertEquals(listOf("e1"), repository.openEvents(context).map { it.id })
+        assertEquals("vacia", repository.diagnose(context, "e1", Diagnosis.EMPTY).status)
+        assertEquals(listOf("e1"), emptied)
+        // Una respuesta con otra hembra para ese mismo empadre no se acepta.
+        routes["PATCH /empadres/e1/diagnostico"] = { 200 to eventJson("e1", female = "m-101", status = "vacia", result = "sin_parto") }
+        assertTrue(failure { repository.diagnose(context, "e1", Diagnosis.EMPTY) }.reloadRequired)
+    }
+
+    @Test fun ranchLookupFailuresAreExplainedAndRefreshRebindsTheRanch() = runBlocking {
+        var current = ranch
+        var lookupFails = false
+        val repo = RemoteBreedingRepository({ animals }, api,
+            { if (lookupFails) throw UnknownHostException("sin señal"); listOf(current) }, { true }, { session },
+            { BirthFixtures.today }, { beforeWrite() })
+        lookupFails = true
+        val noSignal = failure { repo.load() }
+        assertTrue(noSignal.explanation.startsWith("Sin señal"))
+        assertFalse(noSignal.reloadRequired)
+        lookupFails = false
+        val first = repo.load()
+        // Otro rancho activo: "Actualizar" carga el nuevo y la pantalla vieja ya no puede escribir.
+        current = current.copy(ranchId = "rancho-2", name = "Otro rancho")
+        assertEquals("rancho-2", repo.load().ranchId)
+        assertTrue(failure { repo.save(first, form()) }.reloadRequired)
+        assertTrue(requests.none { it.startsWith("POST") })
+    }
 }

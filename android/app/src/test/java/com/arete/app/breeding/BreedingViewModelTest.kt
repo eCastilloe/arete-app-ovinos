@@ -25,12 +25,13 @@ class BreedingViewModelTest {
     private val event = BreedingEvent("e1", "m-101", "101", "MN", LocalDate.of(2026, 7, 1), null,
         "pendiente", "en_curso", LocalDate.of(2026, 11, 26), LocalDate.of(2026, 11, 30))
     private var events = listOf(event)
+    private var loadError: Exception? = null
     private var saveCalls = 0
     private var diagnosisCalls = 0
     private var gate: CompletableDeferred<Unit>? = null
     private var writeError: BreedingException? = null
     private val repository = object : BreedingRepository {
-        override suspend fun load() = context
+        override suspend fun load(): BreedingContext { loadError?.let { throw it }; return context }
         override suspend fun openEvents(context: BreedingContext) = events
         override suspend fun save(context: BreedingContext, form: BreedingForm): List<BreedingEvent> {
             saveCalls++
@@ -141,5 +142,22 @@ class BreedingViewModelTest {
         assertTrue(model.state.value.events.isEmpty())
         assertNull(model.state.value.notice)
         advanceUntilIdle()
+    }
+
+    @Test fun aFailedRefreshDoesNotWipeTheForm() = runTest(dispatcher) {
+        // Sin señal al guardar y al actualizar; con señal de nuevo, lo capturado sigue ahí.
+        val model = breeding()
+        model.toggle("m-101")
+        model.toggle("m-102")
+        model.change(model.state.value.form.copy(sireId = "m-287"))
+        loadError = BreedingException("Sin señal")
+        model.load()
+        advanceUntilIdle()
+        assertNull(model.state.value.context)
+        loadError = null
+        model.load()
+        advanceUntilIdle()
+        assertEquals(setOf("m-101", "m-102"), model.state.value.form.selected)
+        assertEquals("m-287", model.state.value.form.sireId)
     }
 }

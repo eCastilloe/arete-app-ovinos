@@ -138,4 +138,13 @@ class AlertRunnerTest {
         // Ventana el 27 nov: el aviso empieza el 20 nov, así que el 19 nov (Jalisco) no avisa.
         assertTrue(runner.run(lateNight).isEmpty())
     }
+
+    @Test fun `quita los avisos de parto aunque falle la copia`() = runBlocking {
+        runner.run(at(LocalDate.of(2026, 11, 19)))
+        assertTrue("MOVE_TO_BIRTH_PEN:evento-1" in presenter.visible)
+        val failure = runCatching { runner.cancelForBirth("evento-1") { error("Rancho cambiado") } }
+        assertTrue(failure.isFailure)
+        assertTrue(presenter.visible.none { it.endsWith(":evento-1") })
+        assertTrue(store.keys.none { it.endsWith(":evento-1") })
+    }
 }

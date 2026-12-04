@@ -78,6 +78,11 @@ class RemoteBreedingRepository(
     /** CA-21.4 y CA-38: al marcar vacía se quitan los avisos de parto de ese empadre (HU-39). */
     private val onEmpty: suspend (eventId: String) -> Unit = {}
 ) : BreedingRepository {
+    /** Rancho de la última carga: solo ese contexto puede escribir (la carga liga el rancho activo). */
+    @Volatile private var loadedRanchId: String? = null
+    /** Hembra de cada empadre abierto que se listó: el diagnóstico debe responder por esa misma hembra. */
+    private val listedFemales = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private suspend fun sessionId(): String {
         val current = session() ?: throw BreedingException("Tu sesión terminó. Vuelve a entrar.", true)
         if (current.isDemo) throw BreedingException("El empadre no está disponible en modo de prueba.", true)
@@ -86,7 +91,10 @@ class RemoteBreedingRepository(
 
     override suspend fun load(): BreedingContext {
         val identity = sessionId()
-        val ranch = ranches().firstOrNull() ?: throw BreedingException("No tienes un rancho asignado.", true)
+        val ranch = try { ranches() } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                throw BreedingException(if (isNetworkFailure(e)) NO_SIGNAL else "No pudimos consultar tu rancho. Intenta de nuevo.")
+            }.firstOrNull() ?: throw BreedingException("No tienes un rancho asignado.", true)
         val capture = ranch.canCapture && try { teamAllowsCapture(ranch.ranchId) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -99,12 +107,14 @@ class RemoteBreedingRepository(
             throw BreedingException("No pudimos leer los animales del rancho. Intenta de nuevo.")
         }
         val own = records.filter { it.ranchId == ranch.ranchId }
+        loadedRanchId = ranch.ranchId
         return BreedingContext(ranch.ranchId, ranch.name, identity, eligibleFemales(own), eligibleSires(own))
             .also { checkContext(it) }
     }
 
     private suspend fun checkContext(context: BreedingContext) {
         if (sessionId() != context.sessionId) throw BreedingException("Tu sesión cambió. Vuelve a abrir la pantalla.", true)
+        if (loadedRanchId != context.ranchId) throw BreedingException("El rancho cambió. Vuelve a abrir la pantalla.", true)
         try { beforeWrite() } catch (e: CancellationException) { throw e }
         catch (e: Exception) { throw BreedingException("El rancho cambió. Vuelve a abrir la pantalla.", true) }
     }
@@ -141,7 +151,10 @@ class RemoteBreedingRepository(
             if (items.size < BreedingApiService.PAGE_SIZE) break
             page++
         }
-        return events.filter { it.result == "en_curso" }.sortedWith(compareBy({ it.windowStart }, { it.folio }))
+        val open = events.filter { it.result == "en_curso" }
+        listedFemales.clear()
+        open.forEach { listedFemales[it.id] = it.femaleId }
+        return open.sortedWith(compareBy({ it.windowStart }, { it.folio }))
     }
 
     override suspend fun diagnose(context: BreedingContext, eventId: String, diagnosis: Diagnosis): BreedingEvent {
@@ -151,7 +164,12 @@ class RemoteBreedingRepository(
         checkContext(context)
         val record = response.body()?.takeIf { response.isSuccessful }
             ?: throw failure(response, "No pudimos confirmar el diagnóstico. Actualiza la lista antes de repetirlo.")
-        if (record.id != eventId || record.ranchId != context.ranchId || context.females.none { it.id == record.femaleId } ||
+        // La hembra debe ser la del empadre listado, aunque ya no sea elegible para empadre (pudo
+        // cambiar de categoría). Si el empadre no se listó, debe ser una hembra elegible del rancho.
+        val expectedFemale = listedFemales[eventId]
+        val sameFemale = if (expectedFemale != null) record.femaleId == expectedFemale
+            else context.females.any { it.id == record.femaleId }
+        if (record.id != eventId || record.ranchId != context.ranchId || !sameFemale ||
             record.status != diagnosis.code ||
             record.result != (if (diagnosis == Diagnosis.EMPTY) "sin_parto" else "en_curso"))
             throw BreedingException("La respuesta no confirma este diagnóstico. Actualiza la lista.", true)

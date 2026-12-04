@@ -35,6 +35,8 @@ class BreedingViewModel(
     private val mutableState = MutableStateFlow(BreedingState())
     val state = mutableState.asStateFlow()
     private var loading = false
+    /** Rancho y sesión del formulario: una recarga fallida no debe borrar lo capturado. */
+    private var formOwner: Pair<String, String>? = null
 
     init { load() }
 
@@ -46,7 +48,8 @@ class BreedingViewModel(
         viewModelScope.launch {
             try {
                 val context = withContext(io) { repository.load() }
-                val sameRanch = previous.context?.let { it.ranchId == context.ranchId && it.sessionId == context.sessionId } ?: false
+                val sameRanch = formOwner == (context.ranchId to context.sessionId)
+                formOwner = context.ranchId to context.sessionId
                 val previousForm = if (sameRanch) previous.form else BreedingForm()
                 val form = previousForm.copy(
                     selected = previousForm.selected.intersect(context.females.map { it.id }.toSet()),

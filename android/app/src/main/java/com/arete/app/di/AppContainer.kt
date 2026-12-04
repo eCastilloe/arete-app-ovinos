@@ -243,7 +243,14 @@ class AppContainer(private val context: Context) {
                 uploader = birthPhotoUploader,
                 userId = { tokenStorage.getSession()?.takeUnless { it.isDemo }?.userId },
                 // CA-21.4: al registrar el parto se quitan sus avisos de parto (HU-39).
-                onSaved = { birth -> birth.breedingEventId?.let { alertRunner.cancelForBirth(it) } },
+                onSaved = { birth -> birth.breedingEventId?.let { eventId -> alertRunner.cancelForBirth(eventId) {
+                    // El parto registrado también sale de la copia sin señal, para que un recorrido
+                    // offline no vuelva a avisar "parto no registrado".
+                    val ranch = scope.check()
+                    val session = requireNotNull(tokenStorage.getSession())
+                    check(session.sessionId == ranch.sessionId)
+                    alertInputCache.removeBirth(requireNotNull(session.userId), ranch.ranch.ranchId, eventId)
+                } } },
                 retryLater = { SyncScheduler.request(context) },
                 beforeWrite = { scope.check() }),
             // El modo demo (sin servidor) conserva el guardado simulado de HU-25.
@@ -254,8 +261,11 @@ class AppContainer(private val context: Context) {
     // permiso de captura; al marcar vacía se quitan los avisos de parto de ese empadre (HU-39).
     private val breedingApiService = createService(authenticatedClient, BreedingApiService::class.java)
     val breedingRepository: BreedingRepository get() {
-        val scope = activeRanch.scope()
-        return RemoteBreedingRepository({ id -> readRanchRecords(animalApiService, id) }, breedingApiService, scope::ranches,
+        // Cada carga se liga al rancho activo de ese momento: así "Actualizar" recupera la pantalla
+        // después de un cambio de rancho. Guardar y diagnosticar revisan el rancho de la última carga.
+        var scope = activeRanch.scope()
+        return RemoteBreedingRepository({ id -> readRanchRecords(animalApiService, id) }, breedingApiService,
+            { activeRanch.scope().also { scope = it }.ranches() },
             teamAllowsCapture = { ranchId -> teamRepository.currentAccess().let { it.ranchId == ranchId && it.allows(RanchAction.CAPTURE) } },
             session = tokenStorage::getSession, beforeWrite = { scope.check() },
             onEmpty = { id ->
