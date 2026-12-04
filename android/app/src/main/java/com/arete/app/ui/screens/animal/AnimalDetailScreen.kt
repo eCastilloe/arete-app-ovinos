@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arete.app.data.model.*
 import com.arete.app.ui.components.AreteButton
 import com.arete.app.ui.components.AreteSecondaryButton
+import com.arete.app.ui.components.SyncBadgeText
 import com.arete.app.ui.theme.*
 import com.arete.app.ui.screens.inventory.offlineNotice
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,7 @@ import java.util.Locale
 fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) -> Unit,
     refreshKey: Long = 0L, backLabel: String = "Volver al inventario",
     onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
-    onBirth: ((String) -> Unit)? = null,
+    onBirth: ((String) -> Unit)? = null, onWeigh: ((String) -> Unit)? = null, onWean: ((String) -> Unit)? = null, notice: String? = null,
     viewModel: AnimalDetailViewModel = viewModel(factory = AnimalDetailViewModel.Factory)) {
     val state by viewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -44,14 +45,14 @@ fun AnimalDetailScreen(onBack: () -> Unit, onHome: () -> Unit, onEdit: (String) 
     }
     LaunchedEffect(refreshKey) { if (refreshKey != 0L) viewModel.reload() }
     AnimalDetailContent(state, viewModel::reload, onBack, onHome, onEdit, backLabel, onDischarge, onGenealogy,
-        onRetryWeights = viewModel::reloadWeights, onBirth = onBirth)
+        onRetryWeights = viewModel::reloadWeights, onBirth = onBirth, onWeigh = onWeigh, onWean = onWean, notice = notice)
 }
 
 @Composable
 internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, onBack: () -> Unit,
     onHome: () -> Unit, onEdit: (String) -> Unit, backLabel: String = "Volver al inventario",
     onDischarge: ((String) -> Unit)? = null, onGenealogy: ((String) -> Unit)? = null,
-    onRetryWeights: () -> Unit = {}, onBirth: ((String) -> Unit)? = null) {
+    onRetryWeights: () -> Unit = {}, onBirth: ((String) -> Unit)? = null, onWeigh: ((String) -> Unit)? = null, onWean: ((String) -> Unit)? = null, notice: String? = null) {
     val detail = state.detail
     val scroll = rememberScrollState()
     Scaffold(bottomBar = {
@@ -84,8 +85,11 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         // HU-42: sin señal la ficha sale de la copia guardada del rancho.
                         offlineNotice(detail.savedOfflineAt)?.let { Text(it, color = AlertText,
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("detail-offline")) }
-                        if (detail.pendingSync) Text("Pendiente de enviar: se guardó en el celular y se enviará cuando haya señal.",
-                            color = AlertText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("detail-pending"))
+                        // HU-34: resultado del pesaje recién guardado (en línea o en el celular).
+                        notice?.let { Text(it, style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.testTag("detail-notice")) }
+                        // HU-43: estado de lo capturado en este celular; cambia solo al sincronizar.
+                        detail.syncBadge?.let { SyncBadgeText(it, Modifier.testTag("detail-sync"), detailed = true) }
                         Column(Modifier.fillMaxWidth().background(if (female) FemaleBackground else MaleBackground,
                             MaterialTheme.shapes.medium).testTag(if (female) "detail-female" else "detail-male").padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,6 +105,13 @@ internal fun AnimalDetailContent(state: AnimalDetailState, onRetry: () -> Unit, 
                         if (form.siniiga.isNotBlank()) Text("SINIIGA ${form.siniiga}", color = Ink,
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.fillMaxWidth().background(Siniiga).padding(12.dp))
+                        // HU-34: "Pesar" pide permiso de captura (no de edición) y va arriba para verse sin desplazarse.
+                        if (onWeigh != null && detail.canCapture && !detail.isDemo && animal.situation == AnimalSituation.ACTIVE &&
+                            !animal.isDeleted && !animal.isExternal)
+                            AreteButton("Pesar", { onWeigh(animal.id) }, Modifier.testTag("detail-weigh"))
+                        // HU-35: "Confirmar destete" solo para crías lactantes y con permiso de captura.
+                        if (onWean != null && detail.canCapture && !detail.isDemo && canWean(animal))
+                            AreteSecondaryButton("Confirmar destete", { onWean(animal.id) }, Modifier.testTag("detail-wean"))
                         DetailValue("Categoría", form.category.label)
                         DetailValue("Situación", animal.situation.label)
                         if (female) DetailValue("Estado reproductivo", form.reproductiveState)
@@ -184,7 +195,7 @@ private fun WeightsSection(weights: AnimalWeightsState, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun WeightsTable(history: WeightHistory) {
+internal fun WeightsTable(history: WeightHistory) {
     if (history.points.isEmpty()) {
         Text("Sin pesajes registrados.", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.testTag("weights-empty"))
         return

@@ -14,6 +14,11 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.arete.app.data.model.SyncBadge
+import com.arete.app.data.model.SyncState
+import com.arete.app.data.model.syncBadges
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import java.time.Instant
 
 /** Copia guardada del rancho, con lo pendiente de enviar ya aplicado encima. */
@@ -24,9 +29,12 @@ data class RanchSnapshot(
     val breeds: List<BreedDto>,
     val animals: List<JsonObject>,
     val savedAt: Instant,
-    /** Animales con un alta o edición que todavía no llega al servidor. */
-    val pendingIds: Set<String> = emptySet()
+    /** HU-43: estado de sincronización de lo capturado en este celular, por animal. */
+    val syncBadges: Map<String, SyncBadge> = emptyMap()
 ) {
+    /** Animales con un alta o edición que todavía no llega al servidor. */
+    val pendingIds: Set<String> get() = syncBadges.filterValues { it.state == SyncState.PENDING }.keys
+
     fun detail(animalId: String): AnimalDetailDto? =
         animals.firstOrNull { it.text("id") == animalId }?.let { Gson().fromJson(it, AnimalDetailDto::class.java) }
 
@@ -73,15 +81,69 @@ class RanchSnapshotRepository(
 
     suspend fun load(userId: String, ranchId: String): RanchSnapshot? {
         val saved = snapshots.find(userId, ranchId) ?: return null
-        val breeds = Gson().fromJson(saved.breedsJson, Array<BreedDto>::class.java).toList()
+        val breeds = breedsOf(saved)
         val animals = JsonParser.parseString(saved.animalsJson).asJsonArray.map { it.asJsonObject }
-        val ops = pending.pendingFor(userId, ranchId, OfflineAnimalEditorRepository.ENTITY)
-        val (merged, pendingIds) = applyPending(animals, breeds, ranchId, ops)
+        val ops = pending.allFor(userId, ranchId, OfflineAnimalEditorRepository.ENTITY)
+        val (merged, _) = applyPending(animals, breeds, ranchId, ops.filter(::keepsLocalData))
         return RanchSnapshot(ranchId, saved.ranchName, saved.canEdit, breeds, merged,
-            Instant.ofEpochMilli(saved.savedAt), pendingIds)
+            Instant.ofEpochMilli(saved.savedAt), badges(userId, ranchId))
     }
 
+    /**
+     * HU-43, con señal: altas capturadas en el celular que el servidor todavía no tiene (pendientes)
+     * o que rechazó. Se muestran con su estado para que lo capturado no desaparezca (CA-14.4).
+     */
+    suspend fun localOnlyAnimals(userId: String, ranchId: String): List<JsonObject> {
+        val ops = pending.allFor(userId, ranchId, OfflineAnimalEditorRepository.ENTITY).filter(::keepsLocalData)
+        val ids = ops.filter { it.operationType == "crear" }.map { it.entityId }.toSet()
+        if (ids.isEmpty()) return emptyList()
+        // Sobre la copia, para traducir raza y folio de los padres; sin copia quedan sin nombre.
+        val saved = snapshots.find(userId, ranchId)
+        val base = saved?.let { JsonParser.parseString(it.animalsJson).asJsonArray.map { a -> a.asJsonObject } }.orEmpty()
+        // También las ediciones pendientes de esas altas, para que se vea lo último que se capturó.
+        return applyPending(base, saved?.let(::breedsOf).orEmpty(), ranchId, ops).first
+            .filter { it.text("id") in ids }
+    }
+
+    /**
+     * Estado actual de cada animal según la cola del usuario en ese rancho: sus altas y ediciones,
+     * sus pesajes (HU-34) y los partos en que es la madre (HU-26), como piden CA-14.1 y CA-14.4.
+     */
+    suspend fun badges(userId: String, ranchId: String): Map<String, SyncBadge> =
+        syncBadges(BADGE_ENTITIES.flatMap { pending.allFor(userId, ranchId, it) }, now(), ::animalOf)
+
+    /** Se emite de nuevo cada vez que la cola cambia: al encolar, al sincronizar o al rechazarse. */
+    fun observeBadges(userId: String, ranchId: String): Flow<Map<String, SyncBadge>> =
+        combine(BADGE_ENTITIES.map { pending.observeFor(userId, ranchId, it) }) { lists ->
+            syncBadges(lists.flatMap { it }, now(), ::animalOf)
+        }
+
+    private fun breedsOf(saved: RanchSnapshotEntity) = Gson().fromJson(saved.breedsJson, Array<BreedDto>::class.java).toList()
+
     companion object {
+        /** Lo que se captura en el celular y se marca en la ficha del animal al que pertenece. */
+        private val BADGE_ENTITIES = listOf(OfflineAnimalEditorRepository.ENTITY,
+            RemoteWeighingRepository.ENTITY, RemoteBirthRepository.ENTITY)
+
+        /** El animal del registro: el mismo en un alta o edición, el pesado en un pesaje y la madre en un parto. */
+        internal fun animalOf(op: PendingOperationEntity): String? = when (op.entityName) {
+            OfflineAnimalEditorRepository.ENTITY -> op.entityId
+            RemoteWeighingRepository.ENTITY -> payloadText(op, "animal_id")
+            RemoteBirthRepository.ENTITY -> payloadText(op, "madre_id")
+            else -> null
+        }
+
+        private fun payloadText(op: PendingOperationEntity, key: String): String? =
+            runCatching { JsonParser.parseString(op.payload).asJsonObject.text(key) }.getOrNull()
+
+        /**
+         * Lo pendiente se aplica completo. De lo rechazado solo se conservan las altas: el servidor
+         * no tiene ese animal y, sin ellas, lo capturado desaparecería. Una edición rechazada no
+         * cambia la ficha del servidor; el animal solo lleva la marca con el motivo.
+         */
+        private fun keepsLocalData(op: PendingOperationEntity) = op.status == PendingOperationEntity.STATUS_PENDING ||
+            (op.operationType == "crear" && op.status in setOf(PendingOperationEntity.STATUS_REJECTED, PendingOperationEntity.STATUS_CONFLICT))
+
         /**
          * Aplica, en orden de captura, las altas y ediciones que siguen en la cola. El payload es el
          * cuerpo del POST/PATCH; aquí se traduce a los campos de lectura (nombre de raza, folio de

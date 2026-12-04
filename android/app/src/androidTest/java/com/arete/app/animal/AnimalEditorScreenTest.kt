@@ -150,11 +150,23 @@ class AnimalEditorScreenTest {
         compose.onNodeWithTag("edit-animal-0").assertDoesNotExist()
     }
 
+    @Test fun approximateDateRowIsTallAndTheTextAlsoTogglesIt() {  // HU-56, CA-N04.1
+        open()
+        next()
+        compose.onNodeWithTag("animal-approximate-date").performScrollTo().assertHeightIsAtLeast(56.dp)
+        compose.onNodeWithText("Fecha aproximada").performClick()
+        compose.runOnIdle { assertTrue(model.state.value.form.approximateDate) }
+        compose.onNodeWithTag("animal-approximate-date").assertIsOn().performClick()
+        compose.runOnIdle { assertFalse(model.state.value.form.approximateDate) }
+        compose.onNodeWithText("Semental").assertExists()
+    }
+
     @Test fun birthLinkedFieldsAreDisabledAndDiscardNeedsConfirmation() {
         open(saved = SavedStateHandle(mapOf("animalId" to "animal-20000")))
         compose.onNodeWithTag("animal-sex-FEMALE").performScrollTo().assertIsNotEnabled()
         next()
         compose.onNodeWithTag("animal-field-BIRTH_DATE").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("animal-approximate-date").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("animal-field-MOTHER").performScrollTo().assertIsNotEnabled()
         compose.runOnIdle { model.change(AnimalField.COLOR) { it.copy(color = "Gris") } }
         compose.onNodeWithText("Volver al inventario").performClick()

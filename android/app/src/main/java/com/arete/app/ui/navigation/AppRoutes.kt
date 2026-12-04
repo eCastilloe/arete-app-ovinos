@@ -9,6 +9,8 @@ object AppRoutes {
     // Empadre y diagnóstico de preñez (HU-38).
     const val BREEDING = "empadre"
     const val DIAGNOSIS = "diagnostico-prenez"
+    // HU-51: tablero de indicadores del rancho activo.
+    const val INDICATORS = "indicators"
     // Ficha del animal (HU-20). La usan el inventario y "Leer arete" (HU-53).
     const val ARG_ANIMAL_ID = "animalId"
     const val ANIMAL_DETAIL = "animal/{$ARG_ANIMAL_ID}"
@@ -17,6 +19,11 @@ object AppRoutes {
     const val ANIMAL_DISCHARGE = "animal/{$ARG_ANIMAL_ID}/baja"
     fun animalDischarge(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/baja"
 
+    // HU-34: pesaje desde la ficha.
+    const val ANIMAL_WEANING = "animal/{$ARG_ANIMAL_ID}/destete"
+    fun animalWeaning(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/destete"
+    const val ANIMAL_WEIGHING = "animal/{$ARG_ANIMAL_ID}/pesaje"
+    fun animalWeighing(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/pesaje"
     // Asistente de parto (HU-25): parte de la ficha de la madre.
     const val BIRTH_WIZARD = "animal/{$ARG_ANIMAL_ID}/parto"
     fun birthWizard(animalId: String): String = "animal/${android.net.Uri.encode(animalId)}/parto"

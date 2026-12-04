@@ -41,6 +41,7 @@ class AlertRunner(
         }
         val today = now.atZone(input.zone).toLocalDate()
         val current = AlertRules.alertsFor(today, input.births, input.lambs, input.settings)
+            .map { it.copy(ranchId = input.ranchId) }
         val currentKeys = current.map { it.key }.toSet()
         val shown = store.shown()
 
@@ -66,6 +67,20 @@ class AlertRunner(
             val keys = BIRTH_ALERTS.map { "${it.name}:$eventId" }.toSet()
             keys.forEach(presenter::cancel)
             store.replace(store.shown() - keys)
+        }
+    }
+
+    /**
+     * HU-35: actualiza la copia y quita el aviso bajo el mismo candado que usa el recorrido.
+     * El aviso se quita aunque falle la copia: la cría ya está atendida y el error se reporta igual.
+     */
+    suspend fun cancelForWeaning(animalId: String, updateSource: suspend () -> Unit = {}) = mutex.withLock {
+        try {
+            updateSource()
+        } finally {
+            val key = "${AlertType.WEANING_DUE.name}:$animalId"
+            presenter.cancel(key)
+            store.replace(store.shown() - key)
         }
     }
 

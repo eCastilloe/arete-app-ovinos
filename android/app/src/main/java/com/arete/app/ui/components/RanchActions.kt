@@ -9,9 +9,11 @@ import com.arete.app.data.model.*
 @Composable
 fun RanchActions(access: RanchAccess?, onInventory: (() -> Unit)? = null, onTeam: (() -> Unit)? = null,
     onBirth: (() -> Unit)? = null, onWeight: (() -> Unit)? = null, onExport: (() -> Unit)? = null,
-    onBreeding: (() -> Unit)? = null, onDiagnosis: (() -> Unit)? = null) {
+    onBreeding: (() -> Unit)? = null, onDiagnosis: (() -> Unit)? = null,
+    onIndicators: (() -> Unit)? = null) {
     if (access == null) return
     if (access.allows(RanchAction.READ) && onInventory != null) AreteButton("Ver inventario", onInventory, Modifier.testTag("action-inventory"))
+    if (access.allows(RanchAction.READ) && onIndicators != null) AreteSecondaryButton("Ver indicadores", onIndicators, Modifier.testTag("action-indicators"))
     if (access.allows(RanchAction.MANAGE_TEAM) && onTeam != null) AreteSecondaryButton("Mi equipo", onTeam, Modifier.testTag("action-team"))
     if (access.allows(RanchAction.CAPTURE)) {
         if (onBirth != null) AreteSecondaryButton("Registrar parto", onBirth, Modifier.testTag("action-birth"))

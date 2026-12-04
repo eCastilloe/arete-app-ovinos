@@ -147,4 +147,13 @@ class AlertRunnerTest {
         assertTrue(presenter.visible.none { it.endsWith(":evento-1") })
         assertTrue(store.keys.none { it.endsWith(":evento-1") })
     }
+
+    @Test fun `quita el aviso de destete aunque falle la copia`() = runBlocking {
+        runner.run(at(LocalDate.of(2026, 11, 19)))
+        assertTrue("WEANING_DUE:cria-1" in presenter.visible)
+        val failure = runCatching { runner.cancelForWeaning("cria-1") { error("Rancho cambiado") } }
+        assertTrue(failure.isFailure)
+        assertTrue("WEANING_DUE:cria-1" !in presenter.visible)
+        assertTrue("WEANING_DUE:cria-1" !in store.keys)
+    }
 }
