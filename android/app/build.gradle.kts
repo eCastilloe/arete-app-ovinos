@@ -69,6 +69,11 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     // HU-39: tarea diaria de avisos sin internet (también la usará la cola offline, HU-42)
     implementation(libs.androidx.work.runtime.ktx)
+    // HU-54: QR de respaldo del arete. El modelo de ML Kit va dentro de la app: lee sin internet.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.barcode.scanning)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

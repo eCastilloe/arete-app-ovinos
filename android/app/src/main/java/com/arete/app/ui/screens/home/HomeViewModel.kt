@@ -21,7 +21,9 @@ class HomeViewModel(
     private val authRepository: AuthRepository,
     syncRepository: SyncRepository,
     val teamRepository: TeamRepository,
-    lectorArete: LectorArete
+    lectorArete: LectorArete,
+    /** HU-54: QR impreso como respaldo del NFC. */
+    lectorRespaldo: LectorArete? = null
 ) : ViewModel() {
 
     val access = teamRepository.access
@@ -37,12 +39,19 @@ class HomeViewModel(
         initialValue = 0
     )
 
-    private val tagReader = TagReader(lectorArete, viewModelScope)
+    private val tagReader = TagReader(lectorArete, viewModelScope, lectorRespaldo)
     val readerState: StateFlow<ReaderState> = tagReader.state
+    val hasQrFallback: Boolean get() = tagReader.hasFallback
 
     fun readTag() {
         tagReader.readTag()
     }
+
+    fun readQr() {
+        tagReader.readFallback()
+    }
+
+    fun stopReading() = tagReader.cancel()
 
     fun onAnimalOpened() {
         tagReader.onAnimalOpened()
@@ -62,7 +71,8 @@ class HomeViewModel(
                     authRepository = app.container.authRepository,
                     syncRepository = app.container.syncRepository,
                     teamRepository = app.container.teamRepository,
-                    lectorArete = app.container.lectorArete
+                    lectorArete = app.container.lectorArete,
+                    lectorRespaldo = app.container.lectorRespaldo
                 )
             }
         }

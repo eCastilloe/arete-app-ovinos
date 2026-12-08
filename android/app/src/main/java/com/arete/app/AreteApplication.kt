@@ -12,6 +12,8 @@ class AreteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // HU-54: el lector NFC y el escaneo QR necesitan la pantalla que está a la vista.
+        registerActivityLifecycleCallbacks(container.foregroundActivity)
         // HU-39: el canal debe existir antes del primer aviso; la tarea corre una vez al día.
         container.alertPresenter.createChannel()
         AlertScheduler.scheduleDaily(this)

@@ -51,6 +51,8 @@ fun HomeScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val readerState by viewModel.readerState.collectAsState()
+    // HU-54: al salir de Inicio no queda el NFC esperando un arete.
+    DisposableEffect(viewModel) { onDispose { viewModel.stopReading() } }
 
     val syncStatus = when (pendingCount) {
         0 -> "Al día"
@@ -96,6 +98,12 @@ fun HomeScreen(
                 onClick = viewModel::readTag,
                 enabled = readerState !is ReaderState.Reading
             )
+            // HU-54: con NFC, el QR impreso queda a un toque, también mientras se espera el arete.
+            if (viewModel.hasQrFallback) {
+                if (readerState is ReaderState.Reading) Text("Acerca la parte de atrás del celular al arete.",
+                    style = MaterialTheme.typography.bodyLarge)
+                AreteSecondaryButton(text = "Escanear QR del arete", onClick = viewModel::readQr)
+            }
             if (access == null) AreteSecondaryButton("Consultar permisos", viewModel::refreshAccess)
             RanchActions(access, onInventory, onTeam, onExport = onExport, onBreeding = onBreeding, onDiagnosis = onDiagnosis,
                 onIndicators = onIndicators)
