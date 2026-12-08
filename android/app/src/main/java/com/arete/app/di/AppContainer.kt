@@ -44,6 +44,12 @@ import com.arete.app.alerts.NotificationAlertPresenter
 import com.arete.app.alerts.PreferencesShownAlertStore
 import com.arete.app.reader.LectorArete
 import com.arete.app.reader.SimulatedLectorArete
+import com.arete.app.reader.ForegroundActivity
+import com.arete.app.reader.NfcLectorArete
+import com.arete.app.reader.QrLectorArete
+import com.arete.app.reader.SessionLectorArete
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import com.arete.app.data.repository.ActiveRanchRepository
 import com.arete.app.data.repository.scopedInventory
 import com.arete.app.data.repository.scopedEditor
@@ -393,8 +399,14 @@ class AppContainer(private val context: Context) {
         val remote = RemoteIndicatorsRepository(indicatorsApiService, scope::ranches)
         return IndicatorsRepository { from, to -> scope.check(); remote.load(from, to).also { scope.check() } }
     }
-    // HU-54 cambia solo esta línea por el lector NFC/QR real.
-    val lectorArete: LectorArete = SimulatedLectorArete()
+    // HU-54: la sesión demo conserva el lector simulado; una real lee NFC con QR de respaldo.
+    val foregroundActivity = ForegroundActivity()
+    private val demoSession = tokenStorage.sessionFlow.map { it?.isDemo == true }
+        .stateIn(applicationScope, SharingStarted.Eagerly, false)
+    private val readers = SessionLectorArete.forSession({ demoSession.value }, SimulatedLectorArete(),
+        NfcLectorArete(context, foregroundActivity::current), QrLectorArete(context, foregroundActivity::current))
+    val lectorArete: LectorArete = readers.first
+    val lectorRespaldo: LectorArete = readers.second
 
     // HU-39: avisos locales de parto y destete.
     val alertPresenter = NotificationAlertPresenter(context)

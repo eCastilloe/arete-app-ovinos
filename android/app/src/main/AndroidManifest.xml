@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- HU-39: avisos locales de parto y destete (Android 13+ lo pide al usuario). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- HU-54: arete con NFC y QR de respaldo. Ninguno es obligatorio: sin NFC se usa el QR. -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
         android:name=".AreteApplication"
@@ -44,6 +49,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- HU-54: escaneo del QR del arete; devuelve el resultado a QrLectorArete. -->
+        <activity
+            android:name=".reader.QrScanActivity"
+            android:exported="false"
+            android:label="Escanear QR del arete"
+            android:theme="@style/Theme.Arete" />
     </application>
 
 </manifest>

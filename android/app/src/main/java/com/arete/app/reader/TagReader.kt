@@ -13,8 +13,14 @@ import kotlinx.coroutines.launch
  */
 class TagReader(
     private val lectorArete: LectorArete,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    /** HU-54: el QR impreso cuando el arete NFC no responde o el NFC está apagado. */
+    private val fallback: LectorArete? = null
 ) {
+    private var reading: Job? = null
+
+    /** Hay un segundo lector (QR) para ofrecerlo en pantalla. */
+    val hasFallback: Boolean get() = fallback?.isAvailable == true
 
     private val _state = MutableStateFlow<ReaderState>(ReaderState.Idle)
     val state: StateFlow<ReaderState> = _state.asStateFlow()
@@ -28,13 +34,30 @@ class TagReader(
             return null
         }
 
+        return start(lectorArete)
+    }
+
+    /** Cambia al respaldo: detiene la lectura en curso (por ejemplo, la espera del NFC) y lee el QR. */
+    fun readFallback(): Job? {
+        val reader = fallback?.takeIf { it.isAvailable } ?: return null
+        reading?.cancel()
+        return start(reader)
+    }
+
+    private fun start(reader: LectorArete): Job {
         _state.value = ReaderState.Reading
         return scope.launch {
-            _state.value = when (val result = lectorArete.read()) {
+            _state.value = when (val result = reader.read()) {
                 is ReadResult.Success -> ReaderState.Found(result.animalId)
                 is ReadResult.Failure -> ReaderState.Error(result.message)
             }
-        }
+        }.also { reading = it }
+    }
+
+    /** Al salir de la pantalla: apaga la espera del lector (el modo lector NFC no queda encendido). */
+    fun cancel() {
+        reading?.cancel()
+        if (_state.value is ReaderState.Reading) _state.value = ReaderState.Idle
     }
 
     /** La pantalla avisa que ya abrió la ficha, para no volver a navegar al regresar. */
